@@ -32,6 +32,8 @@ export const FETCH_LIMITS = {
 };
 
 const finding = (id, status, evidence, fix) => ({ id, status, evidence, fix });
+const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
+const LOCAL_ONLY_SUFFIXES = [".local", ".internal", ".lan", ".home"];
 
 function isPrivateIPv4(host) {
   const parts = host.split(".").map((p) => Number(p));
@@ -48,7 +50,7 @@ function isPrivateIPv4(host) {
 function isPrivateHost(hostname) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost")) return "loopback name";
-  if (host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") || host.endsWith(".home")) {
+  if (LOCAL_ONLY_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
     return "local-only name";
   }
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateIPv4(host) ? "private/loopback IP address" : null;
@@ -173,9 +175,8 @@ async function fetchOne(url, ctx) {
   }
   clearTimeout(timer);
   const finalUrl = response.url || url;
-  let finalOrigin = null;
-  try { finalOrigin = new URL(finalUrl).origin; } catch { /* keep null */ }
-  const expectedOrigin = new URL(url).origin;
+  const finalOrigin = originOf(finalUrl);
+  const expectedOrigin = originOf(url);
   if (finalOrigin && finalOrigin !== expectedOrigin) {
     try { await response.body?.cancel?.(); } catch { /* discard */ }
     return { kind: "redirect", url, finalUrl, finalOrigin };
@@ -185,6 +186,9 @@ async function fetchOne(url, ctx) {
   if (body.tooLarge) return { kind: "too-large", url };
   return { kind: "ok", url, finalUrl, text: body.text };
 }
+
+const fetchUnavailable = (extra = {}) =>
+  ({ ok: false, reason: "fetch-unavailable", requests: 0, findings: [], artifacts: null, ...extra });
 
 function makeContext(options) {
   const now = options.now || (() => Date.now());
@@ -227,6 +231,18 @@ function fetchFailureFinding(result, what) {
   }
 }
 
+/** Cross-origin redirect: body already discarded in fetchOne; signal re-consent. */
+function redirectOutcome(result, what, originsContacted, artifactsExtra = {}, fixSuffix = "") {
+  const findings = [finding("redirect_cross_origin", "fail",
+    `The ${what} request redirected to a different origin (${result.finalOrigin}). The redirected content was discarded unread.`,
+    `Ask for fresh consent for the new origin${fixSuffix}.`)];
+  return {
+    findings, originsContacted,
+    needsReconsent: { origin: result.finalOrigin, url: result.finalUrl },
+    artifacts: { ...artifactsExtra, fetchFindings: findings, originsContacted },
+  };
+}
+
 /**
  * Fetch manifest + network for a base URL already inside consent scope.
  * Shared by external peers and bundled same-origin samples.
@@ -238,10 +254,8 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
 
   let manifestResult = await fetchOne(new URL("agent-manifest.json", baseUrl).href, ctx);
   if (manifestResult.kind === "redirect") {
-    findings.push(finding("redirect_cross_origin", "fail",
-      `The manifest request redirected to a different origin (${manifestResult.finalOrigin}). The redirected content was discarded unread.`,
-      "Ask for fresh consent for the new origin, or host the manifest without a cross-origin redirect."));
-    return { findings, originsContacted, needsReconsent: { origin: manifestResult.finalOrigin, url: manifestResult.finalUrl }, artifacts: { fetchFindings: findings, originsContacted } };
+    return redirectOutcome(manifestResult, "manifest", originsContacted, {},
+      ", or host the manifest without a cross-origin redirect");
   }
   if (manifestResult.kind === "http" && manifestResult.status === 404 && networkHint) {
     // Runtime peer URL shape <base>/<network_name>: try the parent folder.
@@ -250,10 +264,7 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
       const parentResult = await fetchOne(new URL("agent-manifest.json", parent).href, ctx);
       if (parentResult.kind === "ok") { manifestResult = parentResult; effectiveBase = parent; }
       else if (parentResult.kind === "redirect") {
-        findings.push(finding("redirect_cross_origin", "fail",
-          `The manifest request redirected to a different origin (${parentResult.finalOrigin}). The redirected content was discarded unread.`,
-          "Ask for fresh consent for the new origin."));
-        return { findings, originsContacted, needsReconsent: { origin: parentResult.finalOrigin, url: parentResult.finalUrl }, artifacts: { fetchFindings: findings, originsContacted } };
+        return redirectOutcome(parentResult, "manifest", originsContacted);
       }
     }
   }
@@ -287,14 +298,8 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
     if (networkUrl) {
       const networkResult = await fetchOne(networkUrl.href, ctx);
       if (networkResult.kind === "redirect") {
-        findings.push(finding("redirect_cross_origin", "fail",
-          `The network file request redirected to a different origin (${networkResult.finalOrigin}). The redirected content was discarded unread.`,
-          "Ask for fresh consent for the new origin."));
-        return {
-          findings, originsContacted,
-          needsReconsent: { origin: networkResult.finalOrigin, url: networkResult.finalUrl },
-          artifacts: { manifestText, manifest, networkName: entry.name, fetchFindings: findings, originsContacted },
-        };
+        return redirectOutcome(networkResult, "network file", originsContacted,
+          { manifestText, manifest, networkName: entry.name });
       }
       if (networkResult.kind !== "ok") findings.push(fetchFailureFinding(networkResult, "The peer's network file"));
       else networkText = networkResult.text;
@@ -335,7 +340,7 @@ export async function fetchPeerArtifacts(input, options = {}) {
   }
   const ctx = makeContext(options);
   if (typeof ctx.fetchImpl !== "function") {
-    return { ok: false, reason: "fetch-unavailable", requests: 0, originsContacted: [], findings: [], artifacts: null };
+    return fetchUnavailable({ originsContacted: [] });
   }
   const fetched = await fetchArtifactsFromBase(classified.baseUrl, ctx, { networkHint: classified.networkHint });
   return {
@@ -361,7 +366,7 @@ export async function fetchSampleArtifacts(sampleId, options = {}) {
   const baseUrl = options.baseUrl || new URL(sample.path, import.meta.url).href;
   const ctx = makeContext(options);
   if (typeof ctx.fetchImpl !== "function") {
-    return { ok: false, reason: "fetch-unavailable", requests: 0, artifacts: null, findings: [] };
+    return fetchUnavailable();
   }
   const fetched = await fetchArtifactsFromBase(baseUrl, ctx, { networkHint: sample.network });
   return {

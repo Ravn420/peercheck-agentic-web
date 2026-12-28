@@ -42,7 +42,7 @@
         </div>
       </section>
 
-      <section id="rehearse" aria-labelledby="rehearse-heading">
+      <section id="rehearse" aria-labelledby="rehearse-heading" tabindex="-1">
         <p class="eyebrow">◐ COUNTER-OFFER</p>
         <h2 id="rehearse-heading">Rehearse the ask</h2>
         <fieldset id="sample-picker">
@@ -59,7 +59,8 @@
         </div>
         <button id="check-button" type="button">2. Rehearse before sharing</button>
         <p id="check-status" role="status"></p>
-        <div id="verdict" aria-live="polite" hidden></div>
+        <p id="verdict-summary" class="sr-only" aria-live="polite"></p>
+        <div id="verdict" hidden></div>
       </section>
 
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
@@ -124,7 +125,7 @@
       Web Challenge. Synthetic samples labelled; no accounts; nothing you type here is sent to a PeerCheck server
       (there is none).</p></footer>
 
-    <dialog id="consent-dialog" aria-labelledby="consent-heading">
+    <dialog id="consent-dialog" aria-labelledby="consent-heading" aria-describedby="consent-text">
       <p class="eyebrow">◐ CONSENT BEFORE CONTACT</p>
       <h2 id="consent-heading">Contact this peer?</h2>
       <p id="consent-text"></p>
@@ -134,7 +135,7 @@
       </div>
     </dialog>
 
-    <dialog id="proceed-dialog" aria-labelledby="proceed-heading">
+    <dialog id="proceed-dialog" aria-labelledby="proceed-heading" aria-describedby="proceed-text">
       <p class="eyebrow">◐ PROCEED</p>
       <h2 id="proceed-heading">Call this peer once?</h2>
       <p id="proceed-text"></p>
@@ -144,7 +145,7 @@
       </div>
     </dialog>
 
-    <dialog id="partner-dialog" aria-labelledby="partner-heading">
+    <dialog id="partner-dialog" aria-labelledby="partner-heading" aria-describedby="partner-text">
       <p class="eyebrow">◐ SYNTHETIC PARTNER HANDOFF</p>
       <h2 id="partner-heading">Send the offer slip to our synthetic partner?</h2>
       <p id="partner-text"></p>

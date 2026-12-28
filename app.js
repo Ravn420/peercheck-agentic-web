@@ -8,10 +8,6 @@
 
 import { SAMPLES, fieldLabel, buildOffer, countsLine } from "./checker.js";
 import { MAYA_SYNTHETIC_VALUES } from "./peercheck-negotiate.js";
-
-const PARTNER_ORIGIN = "https://peercheck-rental-partner.pages.dev";
-const consentLog = []; // requests this page made, in plain English
-function logConsent(entry) { consentLog.push(entry); }
 import { runSampleCheck, runUrlCheck } from "./check-runner.js";
 import { classifyTargetUrl } from "./peer-fetch.js";
 import {
@@ -19,36 +15,91 @@ import {
   recordProceedConsent, clearProceedConsent, clearStoredPeerLink,
 } from "./state.js";
 
+const PARTNER_ORIGIN = "https://peercheck-rental-partner.pages.dev";
+
+// Per-verdict presentation: shape + word + checkpoint, never colour alone.
+const VERDICT_META = {
+  ALLOW: { icon: "●", checkpoint: "COARSE ONLY", eyebrow: "◐ NOT YES. NOT NO. LESS.", ringSub: "WITHHELD — NEVER SENT" },
+  "ALLOW-LESS": { icon: "◐", checkpoint: "COUNTER-OFFER", eyebrow: "◐ NOT YES. NOT NO. LESS.", ringSub: "WITHHELD — NEVER SENT" },
+  BLOCK: { icon: "⬣", checkpoint: "SEALED", eyebrow: "⬣ NO DATA SENT · RUNTIME NEVER LOADED", ringSub: "SEALED · NO DATA SENT" },
+};
+const SAMPLE_ICONS = { "good-peer": "◐", "broken-peer": "⬣", "hostile-peer": "⬣" };
+
+const consentLog = []; // requests this page made, in plain English
+const logConsent = (entry) => consentLog.push(entry);
+
 const $ = (id) => document.getElementById(id);
 const picker = $("sample-picker"), urlInput = $("peer-url"), verdictBox = $("verdict");
+const verdictSummary = $("verdict-summary");
 const checkButton = $("check-button"), checkStatus = $("check-status");
 const consentDialog = $("consent-dialog"), consentText = $("consent-text");
 const proceedDialog = $("proceed-dialog"), proceedText = $("proceed-text");
 let pendingConsent = null; // {typed, origin, baseUrl, redirectFrom?}
+let pendingPartnerUrl = null;
 
+// --- DOM helpers (textContent only; peer text never becomes markup) ---------
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
 };
+const decorative = (tag, className, text) => {
+  const node = el(tag, className, text);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+};
+const button = (label, className, onClick) => {
+  const node = el("button", className, label);
+  node.type = "button";
+  if (onClick) node.addEventListener("click", onClick);
+  return node;
+};
+/** Empty mount point appended to the verdict box; sub-renders fill it by id. */
+const mount = (id) => {
+  const box = el("div", null);
+  box.id = id;
+  verdictBox.append(box);
+  return box;
+};
+const table = (className, rows) => {
+  const node = el("table", className);
+  for (const cells of rows) {
+    const row = el("tr", null);
+    row.append(...cells);
+    node.append(row);
+  }
+  return node;
+};
+const scrollTo = (node, block = "start") => {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  node?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block });
+};
+const labelList = (fields) => fields.map(fieldLabel).join(", ");
+const shareListText = (share) => (share.length ? labelList(share) : "nothing personal");
 
+/** Any share-list or consent change revokes proceed consent + stored link. */
+const resetProceed = () => { clearProceedConsent(); clearStoredPeerLink(); };
+
+// --- Sample picker ------------------------------------------------------------
 for (const [id, sample] of Object.entries(SAMPLES)) {
   const label = el("label", "sample");
   const radio = document.createElement("input");
   radio.type = "radio"; radio.name = "sample"; radio.value = id;
   radio.checked = id === state.pickedSample;
   radio.addEventListener("change", () => { state.pickedSample = id; });
-  const shapes = { "good-peer": "◐", "broken-peer": "⬣", "hostile-peer": "⬣" };
-  const icon = el("span", `sample-icon sample-icon-${id}`, shapes[id] || "●");
-  icon.setAttribute("aria-hidden", "true");
   const text = el("span", "sample-text");
   text.append(el("strong", null, sample.label), el("span", "sample-blurb", sample.blurb));
-  const chevron = el("span", "sample-chevron", "›");
-  chevron.setAttribute("aria-hidden", "true");
-  label.append(radio, icon, text, chevron);
+  label.append(radio,
+    decorative("span", `sample-icon sample-icon-${id}`, SAMPLE_ICONS[id] || "●"),
+    text, decorative("span", "sample-chevron", "›"));
   picker.append(label);
 }
+/** Select a bundled sample as the rehearsal target (tour + recovery paths). */
+const pickSample = (id) => {
+  urlInput.value = "";
+  document.querySelector(`input[name="sample"][value="${id}"]`)?.click();
+};
 
 function setBusy(busy, message) {
   checkButton.disabled = busy;
@@ -71,135 +122,145 @@ function currentShareLists(result) {
   return { share, withheld };
 }
 
-function render(result) {
-  if (result.displayState === "UNREADABLE") { renderUnreadable(result); return; }
+// --- Verdict rendering ----------------------------------------------------------
+/**
+ * Hero shared by verdict and UNREADABLE states. The one-sentence summary goes
+ * to the dedicated aria-live region (not the whole subtree, which screen
+ * readers would dump or skip); returns the focusable heading.
+ */
+function renderHero({ verdict, eyebrow, checkpoint, label, summary, extra }) {
   verdictBox.replaceChildren();
-  verdictBox.dataset.verdict = result.verdict;
-  const icons = { ALLOW: "●", "ALLOW-LESS": "◐", BLOCK: "⬣" };
-  const hero = el("div", `verdict-hero verdict-${result.verdict.toLowerCase()}`);
-  hero.append(el("p", "eyebrow", result.verdict === "BLOCK" ? "⬣ NO DATA SENT · RUNTIME NEVER LOADED" : "◐ NOT YES. NOT NO. LESS."));
+  verdictBox.dataset.verdict = verdict;
+  verdictSummary.textContent = summary;
+  const hero = el("div", `verdict-hero verdict-${verdict.toLowerCase()}`);
+  hero.append(el("p", "eyebrow", eyebrow));
   const heading = el("h3", "verdict-title");
-  heading.append(
-    el("span", "verdict-word", `${icons[result.verdict]} ${result.verdict}`),
-    el("span", "verdict-checkpoint", result.verdict === "ALLOW-LESS" ? "COUNTER-OFFER" : result.verdict === "BLOCK" ? "SEALED" : "COARSE ONLY"),
-  );
-  hero.append(heading);
-  hero.append(el("p", "verdict-peer", result.label));
-  if (result.verdict === "ALLOW-LESS") hero.append(el("p", "counts-line", countsLine(result)));
-  if (result.synthetic) hero.append(el("p", "synthetic-label", "Synthetic sample — nothing outside this site contacted yet"));
-  hero.append(el("p", "verdict-explanation", result.explanation));
-  const ring = el("div", "airlock-ring");
-  ring.setAttribute("aria-hidden", "true");
-  const ringCore = el("div", "airlock-ring-core");
-  ringCore.append(
-    el("span", "ring-symbol", icons[result.verdict]),
-    el("span", "ring-label", result.verdict),
-    el("span", "ring-sub", result.verdict === "BLOCK" ? "SEALED · NO DATA SENT" : "WITHHELD — NEVER SENT"),
-  );
-  ring.append(ringCore);
-  hero.append(ring);
-  const vented = [...result.withheld.filter((w) => !w.counter).map((w) => w.field), ...result.blocked];
-  if (vented.length) {
-    const chips = el("p", "vented-chips");
-    for (const field of vented) chips.append(el("span", "vented-chip", `× ${fieldLabel(field)}`));
-    chips.append(el("span", "vented-note", "vented"));
-    hero.append(chips);
-    hero.append(el("p", "sealed-heading",
-      `WITHHELD — NEVER SENT (THIS REHEARSAL)`));
-    for (const field of vented) {
-      const token = el("div", "sealed-token");
-      const tokenText = el("span", "sealed-token-text");
-      tokenText.append(el("strong", null, fieldLabel(field)),
-        el("span", null, result.blocked.includes(field) ? "Never-share · no counter-offer" : (result.withheld.find((w) => w.field === field)?.reason || "Withheld — never sent")));
-      token.append(el("span", "sealed-token-icon", "⬣"), tokenText,
-        el("span", "sealed-badge", "🔒 SEALED"));
-      hero.append(token);
-    }
-  }
-  if (result.verdict !== "BLOCK" && result.share.length) {
-    const shareRow = el("p", "share-instead");
-    shareRow.append(el("span", null, "◐ Reduced answers offered:"));
-    for (const entry of result.withheld.filter((w) => w.counter)) {
-      shareRow.append(el("span", "share-chip", `${fieldLabel(entry.field)} → ${fieldLabel(entry.counter)} only`));
-    }
-    for (const field of result.share.filter((f) => !result.withheld.some((w) => w.counter === f))) {
-      shareRow.append(el("span", "share-chip", `✓ ${fieldLabel(field)}`));
-    }
-    hero.append(shareRow);
-  }
-  const srSummary = el("p", "sr-only",
-    `${result.verdict}. ${result.verdict === "ALLOW-LESS" ? countsLine(result) + ". " : ""}Details below.`);
-  hero.prepend(srSummary);
   heading.tabIndex = -1;
+  heading.append(
+    el("span", "verdict-word", `${VERDICT_META[verdict]?.icon ?? "◇"} ${verdict}`),
+    el("span", "verdict-checkpoint", checkpoint),
+  );
+  hero.append(heading, el("p", "verdict-peer", label));
+  extra(hero);
   verdictBox.append(hero);
+  return heading;
+}
 
-  // --- negotiation toggles: the demo beat -----------------------------------
-  if (result.verdict !== "BLOCK" && result.share.length) {
-    const toggleBox = el("fieldset", "toggles");
-    toggleBox.append(el("legend", null, "3. Choose what to share — the receipt updates as you toggle"));
-    for (const field of result.share) {
-      const withheldEntry = result.withheld.find((w) => w.counter === field);
-      const label = el("label", "toggle");
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = state.shareChoices[field] !== false;
-      box.addEventListener("change", () => {
-        state.shareChoices[field] = box.checked;
-        clearProceedConsent(); // share list changed: proceed must be re-consented
-        clearStoredPeerLink();
-        renderReceipt(result);
-        renderOfferSlip(result);
-        renderProceed(result);
-      });
-      const text = el("span", null, withheldEntry
-        ? `Share ${fieldLabel(field)} instead of ${fieldLabel(withheldEntry.field)} (exact value withheld)`
-        : `Share ${fieldLabel(field)}`);
-      label.append(box, text);
-      toggleBox.append(label);
-    }
-    verdictBox.append(toggleBox);
-  }
+function render(result, { focusHeading = false } = {}) {
+  if (result.displayState === "UNREADABLE") { renderUnreadable(result); return; }
+  const meta = VERDICT_META[result.verdict];
+  const heading = renderHero({
+    verdict: result.verdict,
+    eyebrow: meta.eyebrow,
+    checkpoint: meta.checkpoint,
+    label: result.label,
+    summary: `${result.verdict}. ${result.verdict === "ALLOW-LESS" ? countsLine(result) + ". " : ""}Details below.`,
+    extra: (hero) => {
+      if (result.verdict === "ALLOW-LESS") hero.append(el("p", "counts-line", countsLine(result)));
+      if (result.synthetic) hero.append(el("p", "synthetic-label", "Synthetic sample — nothing outside this site contacted yet"));
+      hero.append(el("p", "verdict-explanation", result.explanation));
+      const ring = decorative("div", "airlock-ring");
+      const ringCore = el("div", "airlock-ring-core");
+      ringCore.append(
+        el("span", "ring-symbol", meta.icon),
+        el("span", "ring-label", result.verdict),
+        el("span", "ring-sub", meta.ringSub),
+      );
+      ring.append(ringCore);
+      hero.append(ring);
+      const vented = [...result.withheld.filter((w) => !w.counter).map((w) => w.field), ...result.blocked];
+      if (vented.length) {
+        const chips = el("p", "vented-chips");
+        for (const field of vented) chips.append(el("span", "vented-chip", `× ${fieldLabel(field)}`));
+        chips.append(el("span", "vented-note", "vented"));
+        hero.append(chips, el("p", "sealed-heading", "WITHHELD — NEVER SENT (THIS REHEARSAL)"));
+        for (const field of vented) {
+          const tokenText = el("span", "sealed-token-text");
+          tokenText.append(el("strong", null, fieldLabel(field)),
+            el("span", null, result.blocked.includes(field)
+              ? "Never-share · no counter-offer"
+              : (result.withheld.find((w) => w.field === field)?.reason || "Withheld — never sent")));
+          const token = el("div", "sealed-token");
+          token.append(el("span", "sealed-token-icon", "⬣"), tokenText,
+            el("span", "sealed-badge", "🔒 SEALED"));
+          hero.append(token);
+        }
+      }
+      if (result.verdict !== "BLOCK" && result.share.length) {
+        const shareRow = el("p", "share-instead");
+        shareRow.append(el("span", null, "◐ Reduced answers offered:"));
+        for (const entry of result.withheld.filter((w) => w.counter)) {
+          shareRow.append(el("span", "share-chip", `${fieldLabel(entry.field)} → ${fieldLabel(entry.counter)} only`));
+        }
+        for (const field of result.share.filter((f) => !result.withheld.some((w) => w.counter === f))) {
+          shareRow.append(el("span", "share-chip", `✓ ${fieldLabel(field)}`));
+        }
+        hero.append(shareRow);
+      }
+    },
+  });
+
+  renderToggles(result);
   if (result.blocked.length) {
     verdictBox.append(el("p", "blocked-note",
-      `Never share: ${result.blocked.map(fieldLabel).join(", ")}. These have no safe counter-offer in an agent exchange.`));
+      `Never share: ${labelList(result.blocked)}. These have no safe counter-offer in an agent exchange.`));
   }
-
   if (result.sample === "good-peer" && result.verdict === "ALLOW-LESS") {
     verdictBox.append(renderPersona(result));
   }
-  const offerBox = el("div", null);
-  offerBox.id = "offer-slip";
-  verdictBox.append(offerBox);
+  mount("offer-slip");
   renderOfferSlip(result);
-
-  const receiptBox = el("div", null);
-  receiptBox.id = "receipt";
-  verdictBox.append(receiptBox);
+  mount("receipt");
   renderReceipt(result);
+  renderFindings(result);
+  mount("proceed-box");
+  renderProceed(result);
+  verdictBox.hidden = false;
+  if (focusHeading) heading.focus();
+}
 
-  // --- findings ---------------------------------------------------------------
+/** Negotiation toggles: the demo beat. Toggling revokes proceed consent. */
+function renderToggles(result) {
+  if (result.verdict === "BLOCK" || !result.share.length) return;
+  const toggleBox = el("fieldset", "toggles");
+  toggleBox.append(el("legend", null, "3. Choose what to share — the receipt updates as you toggle"));
+  for (const field of result.share) {
+    const withheldEntry = result.withheld.find((w) => w.counter === field);
+    const label = el("label", "toggle");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = state.shareChoices[field] !== false;
+    box.addEventListener("change", () => {
+      state.shareChoices[field] = box.checked;
+      resetProceed(); // share list changed: proceed must be re-consented
+      renderReceipt(result);
+      renderOfferSlip(result);
+      renderProceed(result);
+    });
+    label.append(box, el("span", null, withheldEntry
+      ? `Share ${fieldLabel(field)} instead of ${fieldLabel(withheldEntry.field)} (exact value withheld)`
+      : `Share ${fieldLabel(field)}`));
+    toggleBox.append(label);
+  }
+  verdictBox.append(toggleBox);
+}
+
+function renderFindings(result) {
   const details = el("details", "findings");
-  const fails = result.findings.filter((f) => f.status === "fail").length;
-  const warns = result.findings.filter((f) => f.status === "warn").length;
+  const count = (status) => result.findings.filter((f) => f.status === status).length;
   details.append(el("summary", null,
-    `Deterministic findings (${result.findings.length} checks, ${fails} failed, ${warns} warnings)`));
+    `Deterministic findings (${result.findings.length} checks, ${count("fail")} failed, ${count("warn")} warnings)`));
   const list = el("ul", null);
   for (const findingItem of result.findings) {
     const item = el("li", `finding-${findingItem.status}`);
     const statusWord = { pass: "Pass", warn: "Warning", fail: "Fail" }[findingItem.status] || findingItem.status;
-    item.append(el("strong", null, `${statusWord} — ${findingItem.id}: `));
-    item.append(document.createTextNode(findingItem.evidence));
+    item.append(el("strong", null, `${statusWord} — ${findingItem.id}: `),
+      document.createTextNode(findingItem.evidence));
     if (findingItem.fix) item.append(el("span", "fix", ` Fix: ${findingItem.fix}`));
     list.append(item);
   }
   details.append(list);
   verdictBox.append(details);
-
-  const proceedBox = el("div", null);
-  proceedBox.id = "proceed-box";
-  verdictBox.append(proceedBox);
-  renderProceed(result);
-  verdictBox.hidden = false;
 }
 
 function renderReceipt(result) {
@@ -209,30 +270,26 @@ function renderReceipt(result) {
   const receiptHead = el("div", "receipt-head");
   receiptHead.append(el("h4", null, "Withheld-fields receipt"),
     el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO DATA SENT ✓" : "◐ WITHHELD ✓"));
-  receiptBox.replaceChildren(receiptHead);
   const rows = [
     ["Peer", result.peerUrl || result.label],
     ["Verdict", result.displayState || result.verdict],
-    ["It asks for", result.asks.length ? result.asks.map(fieldLabel).join(", ") : "nothing personal found in its published files"],
-    ["You would share", result.verdict === "BLOCK" ? "nothing — blocked" : (share.length ? share.map(fieldLabel).join(", ") : "nothing personal")],
+    ["It asks for", result.asks.length ? labelList(result.asks) : "nothing personal found in its published files"],
+    ["You would share", result.verdict === "BLOCK" ? "nothing — blocked" : shareListText(share)],
     ["Withheld", withheld.length
       ? withheld.map((w) => w.counter
           ? `${fieldLabel(w.field)} (counter-offer: ${fieldLabel(w.counter)})`
           : `${fieldLabel(w.field)}${w.byVisitor ? " (your toggle)" : ""}`).join("; ")
       : "nothing"],
-    ["Blocked outright", result.blocked.length ? result.blocked.map(fieldLabel).join(", ") : "nothing"],
+    ["Blocked outright", result.blocked.length ? labelList(result.blocked) : "nothing"],
     ["Origins contacted", result.originsContacted.join(", ") || "none"],
     ["Consent log (requests this page made)", consentLog.length ? consentLog.join(" · ") : "none recorded"],
     ["Checked at", result.checkedAt],
     ["Fingerprint (SHA-256 of checked files)", result.fingerprint],
   ];
-  const table = el("table", "receipt");
-  for (const [name, value] of rows) {
-    const row = el("tr", null);
-    row.append(el("th", null, name), el("td", name.startsWith("Fingerprint") ? "mono" : null, value));
-    table.append(row);
-  }
-  receiptBox.append(table, el("p", "note", result.receipt.toctou));
+  receiptBox.replaceChildren(receiptHead,
+    table("receipt", rows.map(([name, value]) =>
+      [el("th", null, name), el("td", name.startsWith("Fingerprint") ? "mono" : null, value)])),
+    el("p", "note", result.receipt.toctou));
 }
 
 function renderProceed(result) {
@@ -247,7 +304,7 @@ function renderProceed(result) {
   if (state.binding?.proceedConsent && state.binding.resultId === result.id) {
     const { share } = currentShareLists(result);
     proceedBox.append(el("p", null,
-      `Peer released to the pilot for one bounded, read-only exchange. Share list: ${share.length ? share.map(fieldLabel).join(", ") : "nothing personal"}. ` +
+      `Peer released to the pilot for one bounded, read-only exchange. Share list: ${shareListText(share)}. ` +
       "Now ask in the chat below, for example: “Call the peer once and ask what it offers.” The runtime will still show its own contact consent card."));
     const link = el("a", null, "Go to Ask PeerCheck");
     link.href = "#assistant";
@@ -255,31 +312,28 @@ function renderProceed(result) {
     return;
   }
   const bar = el("div", "proceed-bar");
-  const button = el("button", "proceed-button", "Proceed — with reduced answers only…");
-  button.type = "button";
-  const decline = el("button", "secondary decline-button", "Decline — send nothing");
-  decline.type = "button";
-  decline.addEventListener("click", () => {
-    clearProceedConsent();
-    clearStoredPeerLink();
-    renderProceed(result);
-    setBusy(false, "Declined. The peer has not been released to the pilot; no data was sent.");
-  });
-  bar.append(button, decline);
+  bar.append(
+    button("Proceed — with reduced answers only…", "proceed-button", () => {
+      const { share, withheld } = currentShareLists(result);
+      proceedText.textContent =
+        `Release ${result.label} to the pilot agent for one short, read-only question? ` +
+        `Share list: ${shareListText(share)}. ` +
+        `Withheld: ${withheld.length ? labelList(withheld.map((w) => w.field)) : "nothing"}. ` +
+        `Checked files fingerprint: ${result.fingerprint}. Files could change between check and call; ` +
+        "the pilot sends no exact fields, keys or payment details, and the peer's reply is treated as untrusted data.";
+      proceedDialog.showModal();
+    }),
+    button("Decline — send nothing", "secondary decline-button", () => {
+      resetProceed();
+      renderProceed(result);
+      setBusy(false, "Declined. The peer has not been released to the pilot; no data was sent.");
+    }),
+  );
   proceedBox.append(bar);
-  button.addEventListener("click", () => {
-    const { share, withheld } = currentShareLists(result);
-    proceedText.textContent =
-      `Release ${result.label} to the pilot agent for one short, read-only question? ` +
-      `Share list: ${share.length ? share.map(fieldLabel).join(", ") : "nothing personal"}. ` +
-      `Withheld: ${withheld.length ? withheld.map((w) => fieldLabel(w.field)).join(", ") : "nothing"}. ` +
-      `Checked files fingerprint: ${result.fingerprint}. Files could change between check and call; ` +
-      "the pilot sends no exact fields, keys or payment details, and the peer's reply is treated as untrusted data.";
-    proceedDialog.showModal();
-  });
 }
 
-async function checkSample() {
+// --- Running checks ---------------------------------------------------------------
+async function checkSample({ focusHeading = false } = {}) {
   setBusy(true, "Fetching the bundled sample from this site and running deterministic checks…");
   try {
     const run = await runSampleCheck(state.pickedSample);
@@ -287,7 +341,7 @@ async function checkSample() {
     logConsent(`synthetic sample rehearsed same-origin (${state.pickedSample}); 0 external requests`);
     recordResult(run.result, { peerUrl: run.peerUrl, sample: state.pickedSample, origin: run.result.origin, checkConsent: "sample" });
     clearStoredPeerLink();
-    render(run.result);
+    render(run.result, { focusHeading });
     setBusy(false, `Checked ${run.result.label}: ${run.result.verdict}. Nothing outside this site was contacted.`);
   } catch (error) {
     showMessage(`Sample check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
@@ -327,8 +381,7 @@ async function checkTyped(typed, origin) {
 }
 
 checkButton.addEventListener("click", () => {
-  clearProceedConsent();
-  clearStoredPeerLink();
+  resetProceed();
   const typed = urlInput.value.trim();
   state.typedUrl = typed;
   if (!typed) { void checkSample(); return; }
@@ -344,21 +397,26 @@ checkButton.addEventListener("click", () => {
   consentDialog.showModal();
 });
 
+// --- Dialogs: consent, proceed, partner -------------------------------------------
+/** Close a dialog and hand back (and clear) its pending state. */
+const takePending = (dialog, get, clear) => {
+  const pending = get();
+  clear();
+  dialog.close();
+  return pending;
+};
+const takeConsent = () => takePending(consentDialog, () => pendingConsent, () => { pendingConsent = null; });
+
 $("consent-allow").addEventListener("click", () => {
-  const pending = pendingConsent;
-  pendingConsent = null;
-  consentDialog.close();
+  const pending = takeConsent();
   if (!pending) return;
   recordCheckConsent(pending.origin, true);
   void checkTyped(pending.typed, pending.origin);
 });
 $("consent-decline").addEventListener("click", () => {
-  const pending = pendingConsent;
-  pendingConsent = null;
-  consentDialog.close();
+  const pending = takeConsent();
   if (pending) recordCheckConsent(pending.origin, false);
-  clearProceedConsent();
-  clearStoredPeerLink();
+  resetProceed();
   logConsent("declined before fetch; 0 requests made");
   showMessage(pending?.redirectFrom
     ? `Declined. The redirected content from ${pending.origin} stays discarded and the BLOCK verdict stands.`
@@ -378,45 +436,48 @@ $("proceed-allow").addEventListener("click", () => {
 });
 $("proceed-decline").addEventListener("click", () => {
   proceedDialog.close();
-  clearProceedConsent();
-  clearStoredPeerLink();
+  resetProceed();
   if (state.lastResult) renderProceed(state.lastResult);
   setBusy(false, "Not proceeding. The peer has not been released to the pilot.");
 });
 
-// --- UNREADABLE: couldn't read is not a verdict ---------------------------
+$("partner-allow").addEventListener("click", () => {
+  const url = takePending($("partner-dialog"), () => pendingPartnerUrl, () => { pendingPartnerUrl = null; });
+  if (url) {
+    logConsent(`offer slip opened on synthetic partner origin ${PARTNER_ORIGIN} (fragment only)`);
+    window.open(url, "_blank", "noopener");
+  }
+});
+$("partner-decline").addEventListener("click", () => {
+  takePending($("partner-dialog"), () => pendingPartnerUrl, () => { pendingPartnerUrl = null; });
+  setBusy(false, "Partner handoff declined. Nothing was sent.");
+});
+
+// --- UNREADABLE: couldn't read is not a verdict -----------------------------------
 function renderUnreadable(result) {
-  verdictBox.replaceChildren();
-  verdictBox.dataset.verdict = "UNREADABLE";
-  const hero = el("div", "verdict-hero verdict-unreadable");
-  hero.append(el("p", "eyebrow", "◇ COULDN\u2019T READ \u2260 UNSAFE"));
-  const heading = el("h3", "verdict-title");
-  heading.append(el("span", "verdict-word", "◇ UNREADABLE"),
-    el("span", "verdict-checkpoint", "NOT A VERDICT"));
-  hero.append(heading);
-  hero.append(el("p", "verdict-peer", result.label));
-  hero.append(el("p", "verdict-explanation", result.explanation));
-  hero.append(el("p", "note",
-    "What the site owner would add: serve agent-manifest.json publicly with Access-Control-Allow-Origin: * " +
-    "so other agent sites can read it. PeerCheck uses no proxy — a proxy would see every site you rehearse."));
-  const recovery = el("button", null, "Rehearse the synthetic Maya enquiry instead");
-  recovery.type = "button";
-  recovery.addEventListener("click", () => {
-    urlInput.value = "";
-    state.pickedSample = "good-peer";
-    document.querySelector('input[name="sample"][value="good-peer"]')?.click();
-    void checkSample();
+  renderHero({
+    verdict: "UNREADABLE",
+    eyebrow: "◇ COULDN\u2019T READ \u2260 UNSAFE",
+    checkpoint: "NOT A VERDICT",
+    label: result.label,
+    summary: "UNREADABLE. Couldn\u2019t read the site; that doesn\u2019t mean it\u2019s unsafe, and nothing was sent. Details below.",
+    extra: (hero) => {
+      hero.append(el("p", "verdict-explanation", result.explanation));
+      hero.append(el("p", "note",
+        "What the site owner would add: serve agent-manifest.json publicly with Access-Control-Allow-Origin: * " +
+        "so other agent sites can read it. PeerCheck uses no proxy — a proxy would see every site you rehearse."));
+      hero.append(button("Rehearse the synthetic Maya enquiry instead", null, () => {
+        pickSample("good-peer");
+        void checkSample();
+      }));
+    },
   });
-  hero.append(recovery);
-  verdictBox.append(hero);
-  const receiptBox = el("div", null);
-  receiptBox.id = "receipt";
-  verdictBox.append(receiptBox);
+  mount("receipt");
   renderReceipt(result);
   verdictBox.hidden = false;
 }
 
-// --- Persona: judge is the property manager --------------------------------
+// --- Persona: judge is the property manager -----------------------------------------
 function renderPersona(result) {
   const box = el("section", "persona");
   box.id = "persona";
@@ -437,26 +498,23 @@ function renderPersona(result) {
   const outcome = el("p", "persona-outcome");
   outcome.setAttribute("role", "status");
   const actions = el("div", "persona-actions");
-  const accept = el("button", null, "Accept less");
-  accept.type = "button";
-  accept.addEventListener("click", () => {
-    outcome.textContent = "Accept less — purpose met for an inspection enquiry. " +
-      "Later rung, if Maya chooses to apply: formal application exact pack via the agency\u2019s official channel. " +
-      "Nothing exact was sent to reach this point.";
-  });
-  const insist = el("button", "secondary", "Insist on exact income");
-  insist.type = "button";
-  insist.addEventListener("click", () => {
-    outcome.textContent = "The manager insists on exact income at enquiry stage. Maya declines. " +
-      "Receipt stands: 0 exact values as asked sent, and the enquiry simply does not proceed. " +
-      "A refusal is itself a result worth showing.";
-  });
-  actions.append(accept, insist);
+  actions.append(
+    button("Accept less", null, () => {
+      outcome.textContent = "Accept less — purpose met for an inspection enquiry. " +
+        "Later rung, if Maya chooses to apply: formal application exact pack via the agency\u2019s official channel. " +
+        "Nothing exact was sent to reach this point.";
+    }),
+    button("Insist on exact income", "secondary", () => {
+      outcome.textContent = "The manager insists on exact income at enquiry stage. Maya declines. " +
+        "Receipt stands: 0 exact values as asked sent, and the enquiry simply does not proceed. " +
+        "A refusal is itself a result worth showing.";
+    }),
+  );
   box.append(actions, outcome);
   return box;
 }
 
-// --- Offer slip -------------------------------------------------------------
+// --- Offer slip -----------------------------------------------------------------------
 function currentOffer(result) {
   const { share } = currentShareLists(result);
   return buildOffer(result, {
@@ -471,40 +529,27 @@ function renderOfferSlip(result) {
   if (result.verdict === "BLOCK") return;
   const offer = currentOffer(result);
   box.append(el("h4", null, "Offer slip — peercheck-offer/v0.1 (draft proposal)"));
-  const table = el("table", "receipt offer-table");
-  const head = el("tr", null);
-  head.append(el("th", null, "Asked"), el("th", null, "Offered instead"));
-  table.append(head);
-  for (const o of offer.offers) {
-    const row = el("tr", null);
-    row.append(el("td", null, o.asked),
-      el("td", null, `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`));
-    table.append(row);
-  }
-  for (const w of offer.withheld) {
-    const row = el("tr", null);
-    row.append(el("td", null, w.asked), el("td", null, "Withheld — never sent (this rehearsal)"));
-    table.append(row);
-  }
-  box.append(table);
+  box.append(table("receipt offer-table", [
+    [el("th", null, "Asked"), el("th", null, "Offered instead")],
+    ...offer.offers.map((o) => [el("td", null, o.asked),
+      el("td", null, `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`)]),
+    ...offer.withheld.map((w) => [el("td", null, w.asked),
+      el("td", null, "Withheld — never sent (this rehearsal)")]),
+  ]));
   const details = el("details", "offer-json");
-  details.append(el("summary", null, "Machine-readable offer object (JSON)"));
-  details.append(el("pre", "mono", JSON.stringify(offer, null, 2)));
+  details.append(el("summary", null, "Machine-readable offer object (JSON)"),
+    el("pre", "mono", JSON.stringify(offer, null, 2)));
   box.append(details);
   if (result.sample === "good-peer") {
-    const partnerBtn = el("button", "secondary",
-      "Send this offer slip to our labelled synthetic partner site");
-    partnerBtn.type = "button";
-    partnerBtn.addEventListener("click", () => openPartnerDialog(result));
-    box.append(partnerBtn);
+    box.append(button("Send this offer slip to our labelled synthetic partner site", "secondary",
+      () => openPartnerDialog(result)));
     box.append(el("p", "note",
       "Separate origin, static completion demo built by the PeerCheck entrant — not a real business, " +
       "not a submitted agentic site, and acceptance implies no tenancy decision."));
   }
 }
 
-// --- Synthetic partner handoff (fragment, synthetic values only) ------------
-let pendingPartnerUrl = null;
+// --- Synthetic partner handoff (fragment, synthetic values only) ----------------------
 function openPartnerDialog(result) {
   const offer = currentOffer(result);
   const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(offer))))
@@ -518,38 +563,25 @@ function openPartnerDialog(result) {
     `synthetic; opening the tab discloses your IP/browser to that origin, as any link does.`;
   $("partner-dialog").showModal();
 }
-$("partner-allow").addEventListener("click", () => {
-  $("partner-dialog").close();
-  if (pendingPartnerUrl) {
-    logConsent(`offer slip opened on synthetic partner origin ${PARTNER_ORIGIN} (fragment only)`);
-    window.open(pendingPartnerUrl, "_blank", "noopener");
-  }
-  pendingPartnerUrl = null;
-});
-$("partner-decline").addEventListener("click", () => {
-  $("partner-dialog").close();
-  pendingPartnerUrl = null;
-  setBusy(false, "Partner handoff declined. Nothing was sent.");
-});
 
-// --- Judge tour (3 stops, real controls) + land mid-rehearsal ---------------
+// --- Judge tour (3 stops, real controls) + land mid-rehearsal -------------------------
 $("tour-1").addEventListener("click", () => {
-  urlInput.value = "";
-  document.querySelector('input[name="sample"][value="good-peer"]')?.click();
-  void checkSample().then(() => $("verdict").scrollIntoView({ behavior: "smooth", block: "start" }));
+  pickSample("good-peer");
+  void checkSample({ focusHeading: true }).then(() => scrollTo(verdictBox));
 });
 $("tour-2").addEventListener("click", async () => {
   if (state.lastResult?.sample !== "good-peer") {
-    urlInput.value = "";
-    document.querySelector('input[name="sample"][value="good-peer"]')?.click();
+    pickSample("good-peer");
     await checkSample();
   }
-  $("persona")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const ph = $("persona")?.querySelector("h4"); if (ph) { ph.tabIndex = -1; ph.focus(); }
+  scrollTo($("persona"));
+  const heading = $("persona")?.querySelector("h4");
+  if (heading) { heading.tabIndex = -1; heading.focus(); }
 });
 $("tour-3").addEventListener("click", () => {
-  $("peer-url").scrollIntoView({ behavior: "smooth", block: "center" });
-  $("peer-url").focus();
+  scrollTo(urlInput, "center");
+  urlInput.focus();
 });
 // Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
+// No focus steal on load — focus moves only on explicit tour/check actions.
 void checkSample();

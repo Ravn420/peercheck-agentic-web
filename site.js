@@ -18,6 +18,7 @@ export class AssistantMount {
 
   static async start() {
     const status = document.querySelector("#assistant-status");
+    const setStatus = (text) => { if (status) status.textContent = text; };
     const siteBase = new URL("./", import.meta.url).href;
     try {
       const { boot } = await import("./runtime/index.js");
@@ -32,10 +33,10 @@ export class AssistantMount {
       // without a current ALLOW/ALLOW-LESS verdict plus explicit consent.
       booted.engine.onLinkRequired = AssistantMount.supplyPeer;
       clearStoredPeerLink(booted.engine);
-      if (status) status.textContent = "Assistant connected. No key needed for the demo; add your own in AI model settings for a real model.";
+      setStatus("Assistant connected. No key needed for the demo; add your own in AI model settings for a real model.");
       return booted.engine;
     } catch (error) {
-      if (status) status.textContent = "The assistant could not load. You can still use the rehearsal on this page directly.";
+      setStatus("The assistant could not load. You can still use the rehearsal on this page directly.");
       console.error("Assistant startup failed", error);
       return null;
     }

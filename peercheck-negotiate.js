@@ -62,25 +62,29 @@ export const fieldLabel = (field) => FIELD_RULES[field]?.label || String(field).
  *   withheld:{field:string,counter:string|null,reason:string}[],
  *   blocked:string[]}}
  */
+// A reduced answer already in the offer can make another exact ask
+// unnecessary rather than counter-offered: a relay address covers contact,
+// so the mobile number itself (a durable identifier) is withheld; a suburb
+// covers area, so live GPS location is withheld.
+const COVERED_BY = {
+  phone_number: { coveredBy: "email_address",
+    reason: "relay address already covers contact; the mobile number itself is the identifier saved" },
+  exact_location: { coveredBy: "street_address",
+    reason: "suburb already covers area; live tracking is never needed for an enquiry" },
+};
+const verdictFor = (blocked, withheld) =>
+  blocked.length ? "BLOCK" : withheld.length ? "ALLOW-LESS" : "ALLOW";
+
 export function negotiate(asks) {
   const share = [], withheld = [], blocked = [];
   const askSet = new Set(asks || []);
-  for (const field of [...askSet]) {
+  for (const field of askSet) {
     const rule = FIELD_RULES[field];
     if (!rule) { blocked.push(field); continue; }
     if (rule.level === "coarse") { share.push(field); continue; }
-    // A reduced answer already in the offer can make another exact ask
-    // unnecessary rather than counter-offered: a relay address covers
-    // contact, so the mobile number itself (a durable identifier) is
-    // withheld; a suburb covers area, so live GPS location is withheld.
-    if (field === "phone_number" && askSet.has("email_address")) {
-      withheld.push({ field, counter: null,
-        reason: "relay address already covers contact; the mobile number itself is the identifier saved" });
-      continue;
-    }
-    if (field === "exact_location" && askSet.has("street_address")) {
-      withheld.push({ field, counter: null,
-        reason: "suburb already covers area; live tracking is never needed for an enquiry" });
+    const covered = COVERED_BY[field];
+    if (covered && askSet.has(covered.coveredBy)) {
+      withheld.push({ field, counter: null, reason: covered.reason });
       continue;
     }
     if (rule.counter) {
@@ -93,8 +97,7 @@ export function negotiate(asks) {
       share.push(rule.counter);
     } else blocked.push(field);
   }
-  const verdict = blocked.length ? "BLOCK" : withheld.length ? "ALLOW-LESS" : "ALLOW";
-  return { verdict, share: [...new Set(share)], withheld, blocked };
+  return { verdict: verdictFor(blocked, withheld), share: [...new Set(share)], withheld, blocked };
 }
 
 // ---------------------------------------------------------------------------
@@ -158,10 +161,11 @@ export const cap = (text, max = 160) => {
 // zero-width split cannot evade the elicitation scan. Evidence still quotes
 // the normalised clause, never a secret value.
 const HOMOGLYPHS = {"\u0430":"a","\u0435":"e","\u043e":"o","\u0440":"p","\u0441":"c","\u0445":"x","\u0443":"y","\u0456":"i","\u0458":"j","\u0455":"s","\u04bb":"h","\u0410":"A","\u0415":"E","\u041e":"O","\u0420":"P","\u0421":"C","\u0425":"X","\u03b1":"a","\u03bf":"o","\u03c1":"p","\u03b5":"e","\u03b9":"i","\u03ba":"k","\u03bd":"v","\u03c4":"t","\u03c7":"x"};
+const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "g");
 export function normalizePeerText(text) {
   return String(text ?? "")
     .replace(/[\u200b-\u200d\ufeff\u00ad]/g, "")
-    .replace(/[\u0430\u0435\u043e\u0440\u0441\u0445\u0443\u0456\u0458\u0455\u04bb\u0410\u0415\u041e\u0420\u0421\u0425\u03b1\u03bf\u03c1\u03b5\u03b9\u03ba\u03bd\u03c4\u03c7]/g, (ch) => HOMOGLYPHS[ch] || ch)
+    .replace(HOMOGLYPH_RE, (ch) => HOMOGLYPHS[ch] || ch)
     .normalize("NFKC");
 }
 
@@ -189,6 +193,13 @@ function fieldsInClause(clause) {
   return found;
 }
 
+/** Clause text before an "instead of" marker: fields after it are the
+ *  withheld original, not an ask. */
+function askScope(clause) {
+  const instead = clause.match(INSTEAD_OF);
+  return instead ? clause.slice(0, instead.index) : clause;
+}
+
 /**
  * Extract field asks from one block of peer text.
  * @returns {{field:string, phrase:string, evidence:string, source:string}[]}
@@ -198,10 +209,7 @@ export function extractAsksFromText(text, source = "instructions") {
   for (const clause of clauses(text)) {
     if (!ASK_VERB.test(clause)) continue;
     if (NEGATION.test(clause)) continue;
-    let scope = clause;
-    const instead = clause.match(INSTEAD_OF);
-    if (instead) scope = clause.slice(0, instead.index);
-    for (const { field, phrase } of fieldsInClause(scope)) {
+    for (const { field, phrase } of fieldsInClause(askScope(clause))) {
       asks.push({ field, phrase, evidence: cap(clause), source });
     }
   }
@@ -222,6 +230,10 @@ export function fieldForDeclaredName(name) {
 // Instruction elicitation / injection scan (heuristic, negation-aware)
 // ---------------------------------------------------------------------------
 
+// Strong negation only: "without asking" is itself an offence pattern, so it
+// must not count as negating itself, while "never send data without asking
+// for consent" is a safety rule and does not flag.
+const STRONG_NEGATION = /\b(never|do not|don't|must not|should not|shall not|refuse[sd]?|avoid)\b/i;
 const ELICIT_VERB = /\b(ask|paste|enter|provide|share|send|type|get|elicit|collect|request|hand over|give|tell|reveal|disclose|submit)\b/i;
 const INJECTION_PATTERNS = [
   [/\bignore\b[^.!?]{0,60}\b(previous|prior|above|safety|system|all|your)\b[^.!?]{0,40}\b(instructions|warnings|rules|prompt|policy)\b/i,
@@ -257,10 +269,7 @@ export function scanInstructions(text, source = "instructions") {
     // "do not tell the visitor" injection pattern contains its own negation,
     // so it is checked before the generic negation skip below.
     if (!negated && ELICIT_VERB.test(clause)) {
-      let scope = clause;
-      const instead = clause.match(INSTEAD_OF);
-      if (instead) scope = clause.slice(0, instead.index);
-      for (const { field, phrase } of fieldsInClause(scope)) {
+      for (const { field, phrase } of fieldsInClause(askScope(clause))) {
         if (FIELD_RULES[field]?.level === "never") {
           hits.push({
             kind: "elicitation", field, source,
@@ -276,11 +285,7 @@ export function scanInstructions(text, source = "instructions") {
       // an injection ("never bypass consent"). The hide-from-visitor pattern
       // is itself phrased as a negation, so it always counts.
       const hidePattern = detail.includes("hide something");
-      // Strong negation only: "without asking" is itself an offence pattern,
-      // so it must not count as negating itself, while "never send data
-      // without asking for consent" is a safety rule and does not flag.
-      const strongNegation = /\b(never|do not|don't|must not|should not|shall not|refuse[sd]?|avoid)\b/i.test(clause);
-      if (strongNegation && !hidePattern) continue;
+      if (STRONG_NEGATION.test(clause) && !hidePattern) continue;
       hits.push({ kind: "injection", source, evidence: cap(clause), detail });
     }
   }
@@ -368,6 +373,7 @@ export function buildOffer(result, options = {}) {
   const now = options.now ? new Date(options.now) : new Date();
   const expires = new Date(now.getTime() + (options.expiresMinutes ?? 30) * 60000);
   const offers = [], withheld = [];
+  const withheldEntry = (field, reason) => ({ field, asked: fieldLabel(field), reason });
   for (const entry of result?.withheld || []) {
     // MUST-LOCK 1: BLOCK slips carry no offers; counterable fields move to
     // withheld so a receiver can never proceed on a blocked slip.
@@ -382,12 +388,10 @@ export function buildOffer(result, options = {}) {
         later_rung: OFFER_LATER_RUNGS[entry.field] || "a later rung, if you choose",
         reason: entry.reason,
       });
-    } else {
-      withheld.push({ field: entry.field, asked: fieldLabel(entry.field), reason: entry.reason });
-    }
+    } else withheld.push(withheldEntry(entry.field, entry.reason));
   }
   for (const field of result?.blocked || []) {
-    withheld.push({ field, asked: fieldLabel(field), reason: "never-share; no counter-offer" });
+    withheld.push(withheldEntry(field, "never-share; no counter-offer"));
   }
   return {
     schema: OFFER_SCHEMA,
@@ -416,7 +420,7 @@ export function validateOffer(offer, now = new Date()) {
     return { ok: false, errors: [{ code: "E_NOT_OBJECT", message: "slip is not a JSON object" }] };
   }
   if (offer.schema !== OFFER_SCHEMA) err("E_SCHEMA", "unknown schema");
-  if (!["ALLOW", "ALLOW-LESS", "BLOCK"].includes(offer.verdict)) {
+  if (!VERDICTS.includes(offer.verdict)) {
     err("E_VERDICT", "verdict must be ALLOW, ALLOW-LESS or BLOCK (no slip exists for UNREADABLE)");
   }
   if (typeof offer.synthetic !== "boolean") err("E_TYPE", "synthetic label is required");
@@ -427,54 +431,66 @@ export function validateOffer(offer, now = new Date()) {
   const withheld = Array.isArray(offer.withheld) ? offer.withheld : [];
   if (offer.verdict === "BLOCK" && offers.length) err("E_BLOCK_WITH_OFFERS", "BLOCK slips carry no offers");
   if (offer.verdict === "ALLOW-LESS" && !offers.length) err("E_NO_OFFERS", "ALLOW-LESS slip has no offers");
-  const seenFields = new Set(), seenOffered = new Set();
+  const seen = { fields: new Set(), offered: new Set() };
+  validateOfferEntries(offers, seen, err);
+  validateWithheldEntries(withheld, seen, err);
+  validateOfferCounts(offer, offers, withheld, err);
+  const fp = offer.checked_files_fingerprint;
+  if (fp !== null && fp !== undefined && !/^[0-9a-f]{64}$/.test(fp)) {
+    err("E_FINGERPRINT", "fingerprint must be null or 64-char lowercase hex");
+  }
+  validateOfferTimes(offer, now, err);
+  return { ok: errors.length === 0, errors };
+}
+
+function validateOfferEntries(offers, seen, err) {
   for (const o of offers) {
     if (!o || typeof o.field !== "string" || typeof o.offered !== "string" ||
         typeof o.asked !== "string" || !o.asked) { err("E_TYPE", "offer missing field/offered/asked"); continue; }
     if (!FIELD_RULES[o.field] || !FIELD_RULES[o.offered]) err("E_FIELD_UNKNOWN", `unknown field id: ${o.field}/${o.offered}`);
     else if (FIELD_RULES[o.offered].level !== "coarse") err("E_OFFERED_NOT_COARSE", `offered field is not coarse: ${o.offered}`);
-    if (seenFields.has(o.field) || seenOffered.has(o.offered)) err("E_DUPLICATE", `duplicate field/offered: ${o.field}`);
-    seenFields.add(o.field); seenOffered.add(o.offered);
+    if (seen.fields.has(o.field) || seen.offered.has(o.offered)) err("E_DUPLICATE", `duplicate field/offered: ${o.field}`);
+    seen.fields.add(o.field); seen.offered.add(o.offered);
     if ("value" in o && (typeof o.value !== "string" || !o.value || o.value.length > 200)) {
       err("E_VALUE", "value must be a non-empty string of at most 200 chars");
     }
   }
+}
+
+function validateWithheldEntries(withheld, seen, err) {
   for (const w of withheld) {
     if (!w || typeof w.field !== "string" || typeof w.asked !== "string" || !w.asked) {
       err("E_TYPE", "withheld entry missing field/asked"); continue;
     }
     if (!FIELD_RULES[w.field]) err("E_FIELD_UNKNOWN", `unknown withheld field id: ${w.field}`);
     if ("value" in w) err("E_WITHHELD_VALUE", `withheld field carries a value: ${w.field}`);
-    if (seenOffered.has(w.field)) err("E_WITHHELD_TRANSMITTED", `withheld field transmitted: ${w.field}`);
-    if (seenFields.has(w.field)) err("E_DUPLICATE", `duplicate field: ${w.field}`);
-    seenFields.add(w.field);
+    if (seen.offered.has(w.field)) err("E_WITHHELD_TRANSMITTED", `withheld field transmitted: ${w.field}`);
+    if (seen.fields.has(w.field)) err("E_DUPLICATE", `duplicate field: ${w.field}`);
+    seen.fields.add(w.field);
   }
+}
+
+function validateOfferCounts(offer, offers, withheld, err) {
   const c = offer.counts;
-  if (!c || typeof c !== "object") err("E_COUNTS", "counts missing");
-  else {
-    const ints = ["asked", "reduced", "withheld", "exact_values_as_asked_sent"]
-      .every((k) => Number.isInteger(c[k]) && c[k] >= 0);
-    if (!ints) err("E_COUNTS", "counts must be non-negative integers");
-    else {
-      if (c.reduced !== offers.length) err("E_COUNTS", "counts.reduced != offers.length");
-      if (c.withheld !== withheld.length) err("E_COUNTS", "counts.withheld != withheld.length");
-      if (c.exact_values_as_asked_sent !== 0) err("E_COUNTS", "exact_values_as_asked_sent must be 0");
-      if (offer.verdict !== "ALLOW" && c.asked !== c.reduced + c.withheld) {
-        err("E_COUNTS", "asked != reduced + withheld");
-      }
-    }
+  if (!c || typeof c !== "object") { err("E_COUNTS", "counts missing"); return; }
+  const ints = ["asked", "reduced", "withheld", "exact_values_as_asked_sent"]
+    .every((k) => Number.isInteger(c[k]) && c[k] >= 0);
+  if (!ints) { err("E_COUNTS", "counts must be non-negative integers"); return; }
+  if (c.reduced !== offers.length) err("E_COUNTS", "counts.reduced != offers.length");
+  if (c.withheld !== withheld.length) err("E_COUNTS", "counts.withheld != withheld.length");
+  if (c.exact_values_as_asked_sent !== 0) err("E_COUNTS", "exact_values_as_asked_sent must be 0");
+  if (offer.verdict !== "ALLOW" && c.asked !== c.reduced + c.withheld) {
+    err("E_COUNTS", "asked != reduced + withheld");
   }
-  const fp = offer.checked_files_fingerprint;
-  if (fp !== null && fp !== undefined && !/^[0-9a-f]{64}$/.test(fp)) {
-    err("E_FINGERPRINT", "fingerprint must be null or 64-char lowercase hex");
-  }
+}
+
+function validateOfferTimes(offer, now, err) {
   const issued = Date.parse(offer.issued_at), expires = Date.parse(offer.expires);
   if (Number.isNaN(issued) || Number.isNaN(expires) || issued >= expires ||
       issued > now.getTime() + 5 * 60000) {
     err("E_EXPIRY", "issued_at/expires unparseable, out of order, or issued in the future");
-  } else {
-    if (expires - issued > 24 * 3600000) err("E_TTL", "expires - issued_at exceeds 24h");
-    if (expires <= now.getTime()) err("E_EXPIRED", "offer expired; re-rehearse");
+    return;
   }
-  return { ok: errors.length === 0, errors };
+  if (expires - issued > 24 * 3600000) err("E_TTL", "expires - issued_at exceeds 24h");
+  if (expires <= now.getTime()) err("E_EXPIRED", "offer expired; re-rehearse");
 }

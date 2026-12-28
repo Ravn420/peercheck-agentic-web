@@ -37,6 +37,13 @@ export function summariseResult(result) {
   };
 }
 
+/** Bind a fresh result and drop any stored peer link, then summarise. */
+function bindAndSummarise(run, meta) {
+  recordResult(run.result, meta);
+  clearStoredPeerLink();
+  return summariseResult(run.result);
+}
+
 export async function checkPeerAction(args = {}, options = {}) {
   const pageOrigin = options.pageOrigin ||
     (typeof location !== "undefined" ? location.origin : undefined);
@@ -54,9 +61,8 @@ export async function checkPeerAction(args = {}, options = {}) {
       consent: { origin: classified.origin, allowed: true },
     });
     if (!run.ok) return { ok: false, contacted: false, reason: run.reason, origin: classified.origin };
-    recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
-    clearStoredPeerLink();
-    const summary = summariseResult(run.result);
+    const summary = bindAndSummarise(run,
+      { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
     if (run.needsReconsent) {
       summary.needsReconsent = run.needsReconsent;
       summary.nextStep = `The peer redirected to ${run.needsReconsent.origin}; that content was discarded. The visitor must consent to the new origin on the page before any re-check.`;
@@ -68,24 +74,25 @@ export async function checkPeerAction(args = {}, options = {}) {
   const run = await runSampleCheck(id, options);
   if (!run.ok) return { ok: false, contacted: false, reason: run.reason };
   state.pickedSample = id;
-  recordResult(run.result, { peerUrl: run.peerUrl, sample: id, origin: run.result.origin, checkConsent: "sample" });
-  clearStoredPeerLink();
-  return summariseResult(run.result);
+  return bindAndSummarise(run,
+    { peerUrl: run.peerUrl, sample: id, origin: run.result.origin, checkConsent: "sample" });
 }
 
 class SiteActions {
   static registerActions(actions) {
-    actions.register({
-      name: "get_peercheck_state",
-      description: "Read PeerCheck's current page state: purpose, verdict vocabulary, sample peers, what the visitor picked, the last verdict with asks/share/withheld, and consent state. Call this first. Contacts nothing.",
+    const readAction = (action) => actions.register({
       effect: "read",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      ...action,
+    });
+    readAction({
+      name: "get_peercheck_state",
+      description: "Read PeerCheck's current page state: purpose, verdict vocabulary, sample peers, what the visitor picked, the last verdict with asks/share/withheld, and consent state. Call this first. Contacts nothing.",
       execute: () => snapshot(),
     });
-    actions.register({
+    readAction({
       name: "check_peer",
       description: "Run PeerCheck's deterministic checks. Give a bundled synthetic sample id (good-peer, broken-peer or hostile-peer; same-origin, contacts nothing outside this site), or a typed external URL only if the visitor already allowed that exact origin on the page — otherwise it returns ok false and contacts nothing. Returns ALLOW, ALLOW-LESS or BLOCK with asks, counter-offer share list, withheld fields, findings and fingerprint. Code decides; never invent a verdict.",
-      effect: "read",
       inputSchema: {
         type: "object", additionalProperties: false,
         properties: {
@@ -95,11 +102,9 @@ class SiteActions {
       },
       execute: (args) => checkPeerAction(args),
     });
-    actions.register({
+    readAction({
       name: "explain_verdict",
       description: "Explain the last PeerCheck verdict in plain English, including what was withheld and the receipt fingerprint. Call after website_check_peer. Contacts nothing.",
-      effect: "read",
-      inputSchema: { type: "object", properties: {}, additionalProperties: false },
       execute: () => ({
         ok: true,
         explanation: explainVerdict(state.lastResult),

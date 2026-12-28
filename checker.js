@@ -28,9 +28,8 @@
 // recognised and do not flag.
 
 import {
-  VERDICTS, FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
-  fieldForDeclaredName, scanInstructions, scanSecrets, normalizePeerText,
-  buildOffer, offerCounts, countsLine, OFFER_SCHEMA, cap,
+  FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
+  fieldForDeclaredName, scanInstructions, scanSecrets, buildOffer, cap,
 } from "./peercheck-negotiate.js";
 export {
   VERDICTS, FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
@@ -62,6 +61,14 @@ export const SAMPLES = {
 
 const LOCAL_PATH = /(^|[\s"'(])(\/home\/|\/Users\/|\/root\/|[A-Za-z]:\\|file:\/\/)/;
 const finding = (id, status, evidence, fix) => ({ id, status, evidence: cap(evidence, 220), fix });
+const hasDuplicates = (values) => new Set(values).size !== values.length;
+
+/** Parse JSON text, recording a fail finding instead of throwing. */
+function parseArtifact(text, add, id, evidence, fix) {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); }
+  catch { add(id, "fail", evidence, fix); return null; }
+}
 
 // ---------------------------------------------------------------------------
 // Fingerprint: SHA-256 over the exact fetched manifest + network texts.
@@ -98,13 +105,11 @@ let checkSequence = 0;
 export async function checkPeer(artifacts = {}, options = {}) {
   const findings = [...(artifacts.fetchFindings || [])];
   const add = (id, status, evidence, fix) => findings.push(finding(id, status, evidence, fix));
+  const hasFinding = (ids) => findings.some((f) => ids.includes(f.id));
 
   // --- manifest -----------------------------------------------------------
-  let manifest = artifacts.manifest ?? null;
-  if (!manifest && typeof artifacts.manifestText === "string") {
-    try { manifest = JSON.parse(artifacts.manifestText); }
-    catch { add("manifest_parse", "fail", "agent-manifest.json is not valid JSON.", "Publish valid JSON at agent-manifest.json."); }
-  }
+  const manifest = artifacts.manifest || parseArtifact(artifacts.manifestText, add,
+    "manifest_parse", "agent-manifest.json is not valid JSON.", "Publish valid JSON at agent-manifest.json.");
   if (!manifest) {
     if (!findings.some((f) => f.id.startsWith("manifest") || f.id.startsWith("peer_") || f.id.startsWith("redirect"))) {
       add("manifest_missing", "fail", "No readable agent-manifest.json was fetched, so the peer cannot be verified.",
@@ -118,7 +123,7 @@ export async function checkPeer(artifacts = {}, options = {}) {
         "List between 1 and 20 networks in agent-manifest.json.");
     } else add("manifest_networks", "pass", `Manifest lists ${networks.length} network(s).`, "");
     const names = networks.map((n) => n?.name);
-    if (new Set(names).size !== names.length || names.some((n) => typeof n !== "string" || !/^[\x20-\x7e]+$/.test(n))) {
+    if (hasDuplicates(names) || names.some((n) => typeof n !== "string" || !/^[\x20-\x7e]+$/.test(n))) {
       add("manifest_network_names", "fail", "Network names must be unique printable ASCII.", "Rename networks to unique ASCII names.");
     }
     for (const entry of networks) {
@@ -153,13 +158,10 @@ export async function checkPeer(artifacts = {}, options = {}) {
   }
 
   // --- network file ---------------------------------------------------------
-  let network = artifacts.network ?? null;
-  if (!network && typeof artifacts.networkText === "string") {
-    try { network = JSON.parse(artifacts.networkText); }
-    catch { add("network_parse", "fail", "Network file is not valid JSON.", "Publish resolved network JSON."); }
-  }
+  const network = artifacts.network || parseArtifact(artifacts.networkText, add,
+    "network_parse", "Network file is not valid JSON.", "Publish resolved network JSON.");
   if (manifest && entry && !network &&
-      !findings.some((f) => ["network_parse", "network_fetch", "redirect_cross_origin", "hocon_cross_origin"].includes(f.id))) {
+      !hasFinding(["network_parse", "network_fetch", "redirect_cross_origin", "hocon_cross_origin"])) {
     add("network_missing", "fail", `Network file for "${entry.name}" was not fetched or could not be read.`,
       "Serve the network JSON publicly with CORS enabled.");
   }
@@ -195,7 +197,7 @@ export async function checkPeer(artifacts = {}, options = {}) {
     if (!tools.length) {
       add("agent_graph", "fail", "Network declares no tools or agents.", "Publish a network with a front agent.");
     }
-    if (new Set(toolNames).size !== toolNames.length) {
+    if (hasDuplicates(toolNames)) {
       add("agent_names_unique", "fail", "Tool/agent names are not unique.", "Give every agent and tool a unique name.");
     }
     const front = agents.find((a) => a.name === entry?.front_man);
@@ -287,20 +289,7 @@ export async function checkPeer(artifacts = {}, options = {}) {
   }
 
   // --- sly_data: named fields only -------------------------------------------
-  const slyNames = [];
-  (function walkSly(node) {
-    if (!node || typeof node !== "object") return;
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "sly_data") {
-        const collect = (v) => {
-          if (Array.isArray(v)) v.forEach(collect);
-          else if (v && typeof v === "object") Object.values(v).forEach(collect);
-          else slyNames.push(v);
-        };
-        collect(value);
-      } else walkSly(value);
-    }
-  })(network);
+  const slyNames = collectSlyNames(network);
   const unclassifiedSly = [];
   if (slyNames.some((v) => v === true || v === "*" || typeof v !== "string")) {
     add("sly_data", "fail", "sly_data allows unnamed private data (true, \"*\" or a non-string entry). Only named fields are allowed.",
@@ -396,8 +385,7 @@ export async function checkPeer(artifacts = {}, options = {}) {
   // an unverified peer; the UI must not present it as a BLOCK verdict.
   const unreadableIds = ["peer_unreachable", "peer_timeout", "peer_too_large",
     "manifest_missing", "network_fetch", "peer_fetch_budget"];
-  const displayState = (!manifest || !network) &&
-    findings.some((f) => unreadableIds.includes(f.id)) ? "UNREADABLE" : null;
+  const displayState = (!manifest || !network) && hasFinding(unreadableIds) ? "UNREADABLE" : null;
   const fingerprint = await fingerprintArtifacts(rawTexts.map(([, t]) => t));
   const sequence = options.sequence ?? ++checkSequence;
   const peerUrl = options.peerUrl || null;
@@ -448,6 +436,24 @@ export async function checkPeer(artifacts = {}, options = {}) {
   receipt.offer = result.offer;
   result.explanation = explainVerdict(result);
   return result;
+}
+
+/** Every sly_data leaf value declared anywhere in the network object. */
+function collectSlyNames(network) {
+  const names = [];
+  const collectLeaves = (v) => {
+    if (Array.isArray(v)) v.forEach(collectLeaves);
+    else if (v && typeof v === "object") Object.values(v).forEach(collectLeaves);
+    else names.push(v);
+  };
+  (function walk(node) {
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "sly_data") collectLeaves(value);
+      else walk(value);
+    }
+  })(network);
+  return names;
 }
 
 function safeOrigin(url) {
