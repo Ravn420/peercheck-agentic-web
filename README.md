@@ -16,6 +16,10 @@ Standalone entry built new for the Open Agentic Web Challenge. Synthetic
 sample peers (good / broken / hostile) are labelled as such. No accounts, no
 server, no PeerCheck key-handling code: demo mode needs no key, and a visitor
 key added in AI model settings goes only to the visitor's chosen router.
+That router must allow browser (CORS) calls: checked 28 Dec 2026, NVIDIA
+NIM's direct endpoint (`integrate.api.nvidia.com`) returned no CORS
+allowance, so browser-direct NIM keys are likely blocked — use a
+CORS-enabled router (for example Otari or OpenRouter) instead.
 
 ## Run locally
 

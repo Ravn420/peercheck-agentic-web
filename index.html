@@ -80,7 +80,11 @@
           <ul>
             <li><strong>401 / key rejected:</strong> the provider refused that key. Re-paste it in AI model settings; PeerCheck never echoes it.</li>
             <li><strong>404 / model or endpoint not found:</strong> the endpoint address or model name does not match your provider.</li>
-            <li><strong>Network or CORS error:</strong> your browser could not reach that provider directly. The verdict path above is unaffected.</li>
+            <li><strong>Network or CORS error:</strong> your browser could not reach that provider directly — the
+              provider must allow browser (CORS) calls. Checked 28 Dec 2026: NVIDIA NIM&rsquo;s direct endpoint
+              (<span class="mono">integrate.api.nvidia.com</span>) returned no CORS allowance, so a NIM key pasted
+              here is likely blocked by the browser; use a CORS-enabled router instead (for example Otari or
+              OpenRouter). The verdict path above is unaffected either way.</li>
             <li>Every error leaves the labelled no-key demo one tap away — continue there; rehearsal never needs a key.</li>
           </ul>
         </details>
