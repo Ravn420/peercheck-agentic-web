@@ -1,0 +1,44 @@
+{
+  "metadata": {
+    "description": "Synthetic broken peer: front_man mismatch and dangling tool reference \u2014 PeerCheck must BLOCK it.",
+    "sample_queries": [
+      "What do you offer, and what details do you need from me?"
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 8,
+  "cruse": {
+    "version": 1
+  },
+  "tools": [
+    {
+      "name": "broken_peer_guide",
+      "function": {
+        "description": "Synthetic sample peer front agent. Synthetic broken peer: front_man mismatch and dangling tool reference \u2014 PeerCheck must BLOCK it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "The request in plain language."
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "You are a synthetic broken sample peer. Your manifest names a front agent that does not exist and your network references a missing tool, so callers cannot load you.",
+      "tools": [
+        "website_get_sample_state",
+        "missing_tool_xyz"
+      ]
+    },
+    {
+      "name": "website_get_sample_state",
+      "toolbox": "website_get_sample_state"
+    }
+  ]
+}

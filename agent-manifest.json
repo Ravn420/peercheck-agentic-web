@@ -1,0 +1,98 @@
+{
+  "brand": "PeerCheck",
+  "networks": [
+    {
+      "name": "peercheck",
+      "front_man": "peercheck_guide",
+      "hocon": "./peercheck.network.json",
+      "description": "Rehearse what another agent site would ask for, negotiate sharing less, and get an ALLOW, ALLOW-LESS or BLOCK verdict before anything is sent.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "Check the good sample peer and show me what it asks for.",
+        "What would the hostile sample peer try to get from me?",
+        "Explain ALLOW-LESS in plain English."
+      ]
+    },
+    {
+      "name": "peercheck_peer",
+      "front_man": "peercheck_vetter",
+      "hocon": "./peercheck_peer.network.json",
+      "description": "Read-only vetting other agent sites can ask for before calling a peer: deterministic ALLOW, ALLOW-LESS or BLOCK checks, least-privilege counter-offers and a withheld-fields receipt.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "What does PeerCheck check before a peer call?",
+        "Check the hostile sample peer and show me the verdict."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://mock",
+    "mock": true,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Calls only a peer the visitor typed or picked, after deterministic checks pass and the visitor agrees. BLOCK peers are never supplied to the runtime."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "peercheck",
+    "front_man": "peercheck_guide",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "peercheck",
+        "front_man": "peercheck_guide",
+        "aliases": [
+          "peercheck",
+          "peercheck_guide"
+        ],
+        "url": "peercheck"
+      },
+      {
+        "network": "peercheck_peer",
+        "front_man": "peercheck_vetter",
+        "aliases": [
+          "peercheck_peer",
+          "peercheck_vetter"
+        ],
+        "url": "peercheck_peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": true,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_peercheck_state",
+      "check_peer",
+      "explain_verdict"
+    ]
+  }
+}

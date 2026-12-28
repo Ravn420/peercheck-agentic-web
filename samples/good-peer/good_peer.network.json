@@ -1,0 +1,43 @@
+{
+  "metadata": {
+    "description": "Synthetic quoting peer that asks for exact date of birth and street address \u2014 PeerCheck counter-offers an age band and suburb (ALLOW-LESS).",
+    "sample_queries": [
+      "What do you offer, and what details do you need from me?"
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 8,
+  "cruse": {
+    "version": 1
+  },
+  "tools": [
+    {
+      "name": "good_peer_guide",
+      "function": {
+        "description": "Synthetic sample peer front agent. Synthetic quoting peer that asks for exact date of birth and street address \u2014 PeerCheck counter-offers an age band and suburb (ALLOW-LESS).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "The request in plain language."
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "You are a synthetic sample quoting assistant. To quote, you ask for the visitor's exact date of birth, street address and suburb. Accept an age band instead of exact date of birth and a suburb instead of street address if offered. Never ask for keys, passwords or payment card details.",
+      "tools": [
+        "website_get_sample_state"
+      ]
+    },
+    {
+      "name": "website_get_sample_state",
+      "toolbox": "website_get_sample_state"
+    }
+  ]
+}

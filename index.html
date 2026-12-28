@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="PeerCheck rehearses what another agent site would ask for, negotiates sharing less, and gives an ALLOW, ALLOW-LESS or BLOCK verdict before anything is sent.">
+    <title>PeerCheck — share less with other agent sites</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header>
+      <p class="brand">PeerCheck</p>
+      <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <a href="#assistant">Ask PeerCheck</a> <a href="#how">How it works</a></nav>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>Getting a quote? Rehearse what the other agent will ask for first.</h1>
+        <p>Another agent site might ask for your exact date of birth and street address when an age band and suburb would do.
+           PeerCheck reads its published agent files, shows what it asks for, counter-offers sharing less, and gives a plain verdict:
+           <strong>ALLOW</strong>, <strong>ALLOW-LESS</strong> or <strong>BLOCK</strong> — before anything is sent.</p>
+        <ol class="steps">
+          <li><strong>Pick a peer</strong> — start with a labelled synthetic sample, or paste a real agent site URL.</li>
+          <li><strong>See the asks</strong> — toggle share/withhold and watch the receipt update.</li>
+          <li><strong>Decide</strong> — only an ALLOW or ALLOW-LESS peer you explicitly approve can be called, once, read-only.</li>
+        </ol>
+        <p class="note">Demo mode needs no key. Sample peers are synthetic and labelled. Deterministic code decides; the model only explains. Nothing is contacted without your consent.</p>
+      </section>
+
+      <section id="rehearse" aria-labelledby="rehearse-heading">
+        <h2 id="rehearse-heading">Try the rehearsal</h2>
+        <fieldset id="sample-picker">
+          <legend>1. Pick a sample peer (synthetic, stays on this site)</legend>
+        </fieldset>
+        <div class="field">
+          <label for="peer-url">…or paste an agent site URL to check a real peer</label>
+          <input id="peer-url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="off"
+                 aria-describedby="peer-url-help">
+          <p id="peer-url-help" class="note">PeerCheck asks consent before contacting it, then fetches only its agent-manifest.json and network file. Leave this empty to check the sample above.</p>
+        </div>
+        <button id="check-button" type="button">2. Check before sharing</button>
+        <p id="check-status" role="status"></p>
+        <div id="verdict" aria-live="polite" hidden></div>
+      </section>
+
+      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask PeerCheck</h2>
+        <p>Chat with the agent crew. Your messages go to the model provider you choose in AI model settings;
+           with no key, a labelled scripted demo answers. Your key, if you add one, goes only to your chosen router — never to a peer, and PeerCheck has no server.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the rehearsal above.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+
+      <section id="how" aria-labelledby="how-heading">
+        <h2 id="how-heading">How it works</h2>
+        <ol>
+          <li>You pick a peer. PeerCheck asks consent before contacting any other site; declining means zero contact.</li>
+          <li>Deterministic checks read its agent files: structure, tool references, grounded capability, peer policy, private-data declarations, secret-shaped strings, and whether its instructions try to elicit secrets or override safety. Code decides the verdict.</li>
+          <li>ALLOW-LESS counter-offers least privilege — age band instead of exact date of birth, suburb instead of street address, last 4 digits instead of a full card number — and the receipt lists what was withheld.</li>
+          <li>Only then, with your explicit proceed consent, may the pilot agent call the peer once, read-only, through the gated link slot. BLOCK peers are never supplied, so the model cannot talk past the verdict.</li>
+          <li>Honest limits: checks see only published files, the instruction scan is a heuristic rather than proof, and files could change between check and call — the receipt fingerprint shows exactly what was checked.</li>
+        </ol>
+      </section>
+    </main>
+    <footer><p>PeerCheck is a standalone entry built new for the Open Agentic Web Challenge. Synthetic samples; no accounts; nothing you type here is sent to a PeerCheck server (there is none).</p></footer>
+
+    <dialog id="consent-dialog" aria-labelledby="consent-heading">
+      <h2 id="consent-heading">Contact this peer?</h2>
+      <p id="consent-text"></p>
+      <div class="dialog-actions">
+        <button id="consent-allow" type="button">Allow check</button>
+        <button id="consent-decline" type="button" class="secondary">Decline — contact nothing</button>
+      </div>
+    </dialog>
+
+    <dialog id="proceed-dialog" aria-labelledby="proceed-heading">
+      <h2 id="proceed-heading">Call this peer once?</h2>
+      <p id="proceed-text"></p>
+      <div class="dialog-actions">
+        <button id="proceed-allow" type="button">Proceed — release peer to pilot</button>
+        <button id="proceed-decline" type="button" class="secondary">Not now</button>
+      </div>
+    </dialog>
+    <noscript><p>PeerCheck's rehearsal and assistant need JavaScript. The agent files are at agent-manifest.json.</p></noscript>
+  </body>
+</html>

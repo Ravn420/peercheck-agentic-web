@@ -1,0 +1,63 @@
+// Orchestration: fetch (peer-fetch.js, the only network code) then check
+// (checker.js, pure). Callers bind the result into state.js themselves, so
+// the page, site actions and bridge can each decide what a result means in
+// their own context.
+
+import { checkPeer, SAMPLES } from "./checker.js";
+import { fetchPeerArtifacts, fetchSampleArtifacts, classifyTargetUrl } from "./peer-fetch.js";
+
+/** Peer URL the runtime link slot expects: <base>/<network_name>. */
+export function peerLinkUrl(baseUrl, networkName) {
+  if (!baseUrl || !networkName) return baseUrl || null;
+  return new URL(networkName, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`).href;
+}
+
+/**
+ * Check a bundled synthetic sample peer. Same-origin only; contacts nothing
+ * outside this site.
+ */
+export async function runSampleCheck(sampleId, options = {}) {
+  const sample = SAMPLES[sampleId];
+  if (!sample) return { ok: false, reason: `Unknown sample peer: ${sampleId}`, contacted: false };
+  const fetched = await fetchSampleArtifacts(sampleId, options);
+  if (!fetched.ok) return { ok: false, reason: fetched.reason, contacted: false };
+  const peerUrl = peerLinkUrl(fetched.baseUrl, sample.network);
+  const result = await checkPeer(fetched.artifacts, {
+    label: sample.label,
+    sample: sampleId,
+    synthetic: true,
+    peerUrl,
+    origin: new URL(fetched.baseUrl).origin,
+  });
+  return { ok: true, result, peerUrl, baseUrl: fetched.baseUrl, requests: fetched.requests, contacted: true };
+}
+
+/**
+ * Check a visitor-typed external peer. Without recorded consent for the exact
+ * origin this returns {ok:false} and makes zero requests. With consent, fetch
+ * failures (CORS, unreachable, redirect, timeout) still produce a BLOCK
+ * result with findings: unverified peers fail closed, honestly labelled.
+ */
+export async function runUrlCheck(input, options = {}) {
+  const classified = classifyTargetUrl(input, options);
+  if (!classified.ok) return { ok: false, reason: classified.reason, contacted: false, requests: 0 };
+  const fetched = await fetchPeerArtifacts(input, options);
+  if (!fetched.ok) {
+    return {
+      ok: false, reason: fetched.reason, contacted: false, requests: 0,
+      origin: classified.origin, baseUrl: classified.baseUrl, findings: fetched.findings,
+    };
+  }
+  const networkName = fetched.artifacts?.networkName || classified.networkHint;
+  const peerUrl = peerLinkUrl(fetched.baseUrl, networkName);
+  const result = await checkPeer(fetched.artifacts, {
+    label: classified.origin,
+    peerUrl,
+    origin: classified.origin,
+  });
+  return {
+    ok: true, result, peerUrl, baseUrl: fetched.baseUrl,
+    origin: classified.origin, requests: fetched.requests, contacted: true,
+    needsReconsent: fetched.needsReconsent || null,
+  };
+}

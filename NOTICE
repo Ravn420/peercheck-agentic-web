@@ -1,0 +1,13 @@
+PeerCheck
+Copyright 2026 Jay Ayres
+
+Built new as a standalone entry for the Open Agentic Web Challenge.
+
+The runtime/ directory is the reference browser runtime copied unchanged from
+cognizant-ai-labs/agentic-web (skills/agentify-website/runtime/) at commit
+a5efcf5 (26 Dec 2026), itself a copy of the nsdeploy browser runtime
+(Apache License 2.0, nsdeploy commit 53a787c, 2026-11-11) with the edits
+listed in runtime/README.md. See runtime/LICENSE.txt.
+
+Public repository and final licence publication are subject to Jay's approval;
+this local scaffold carries Apache-2.0 LICENSE + this NOTICE in the meantime.

@@ -1,0 +1,14 @@
+{
+  "networks": [
+    {
+      "name": "peercheck"
+    },
+    {
+      "name": "peercheck_peer"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

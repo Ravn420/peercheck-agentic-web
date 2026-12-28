@@ -1,0 +1,66 @@
+{
+  "brand": "Good Sample Quotes",
+  "networks": [
+    {
+      "name": "good_peer",
+      "front_man": "good_peer_guide",
+      "hocon": "./good_peer.network.json",
+      "description": "Synthetic quoting peer that asks for exact date of birth and street address \u2014 PeerCheck counter-offers an age band and suburb (ALLOW-LESS).",
+      "tags": [
+        "agentified-website",
+        "synthetic-sample"
+      ],
+      "sample_queries": [
+        "What do you offer, and what details do you need from me?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://mock",
+    "mock": true,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Synthetic sample peer. Calls no other sites."
+  },
+  "theme": {
+    "primary": "#475569"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "good_peer",
+        "front_man": "good_peer_guide",
+        "aliases": [
+          "good_peer",
+          "good_peer_guide"
+        ],
+        "url": "good_peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": true,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_sample_state"
+    ]
+  }
+}

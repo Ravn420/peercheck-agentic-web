@@ -1,0 +1,22 @@
+# Cloudflare Pages headers. ACAO only in the /*.json block: duplicate
+# Access-Control-Allow-Origin rules comma-join and break CORS.
+/*.json
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https:; frame-src https:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()
+# Sandbox worker: detach the site CSP first, otherwise Cloudflare comma-joins
+# both policies and browsers enforce the intersection.
+/runtime/sandbox-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
+# Broken sample peer: detach CORS so it genuinely demos a peer other sites
+# cannot read cross-origin. Verify on staging; if the splat does not cover
+# nested paths, enumerate exact paths (see prep 06/11).
+/samples/broken-peer/*.json
+  ! Access-Control-Allow-Origin
