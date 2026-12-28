@@ -161,9 +161,10 @@ dialog h2{margin-bottom:12px} dialog p{color:var(--muted)}
 @media (min-width:900px){
   .steps{grid-template-columns:repeat(3,1fr)}
   .verdict-hero{grid-template-columns:1.15fr .85fr;align-items:center}
-  .verdict-hero .eyebrow,.verdict-title,.verdict-peer,.verdict-explanation{grid-column:1}
-  .airlock-ring{grid-column:2;grid-row:1/span 4;width:min(30vw,340px)}
-  .vented-chips,.sealed-heading,.sealed-token,.share-instead{grid-column:1/-1}
+  .verdict-hero .eyebrow,.verdict-title,.verdict-peer,.counts-line,.synthetic-label,.verdict-explanation{grid-column:1;min-width:0}
+  .airlock-ring{grid-column:2;grid-row:1/span 6;width:min(30vw,340px)}
+  .vented-chips,.sealed-heading,.sealed-token,.share-instead{grid-column:1/-1;justify-self:stretch;width:100%;min-width:0}
+  .vented-note{flex:none}
   .assistant-panels{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 }
 @media (max-width:520px){
