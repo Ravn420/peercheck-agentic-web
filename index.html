@@ -21,21 +21,12 @@
     <header>
       <p class="brand"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck<small>THE COUNTER-OFFER LAYER FOR AGENT SITES</small></span></p>
       <p class="sealed-pill"><span aria-hidden="true">◐</span> ALLOW-LESS FIRST</p>
-      <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <a href="#assistant">Ask PeerCheck</a> <a href="#how">How it works</a></nav>
+      <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <a href="#assistant">Ask PeerCheck</a> <a href="#how">How it works</a> <a href="#kit">Kit &amp; docs</a></nav>
     </header>
     <main>
       <section class="intro">
         <p class="eyebrow">REHEARSE IT. SHARE LESS. NOT YES. NOT NO. LESS.</p>
         <h1>Practice saying no to an agent.</h1>
-        <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,
-           live location and exact income to a rental listing at enquiry stage. PeerCheck rehearsed the ask first
-           and counter-offered an age band, suburb, relay address, first name and income band —
-           <strong>7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent</strong> —
-           and our labelled synthetic partner manager accepted less for an inspection enquiry.</p>
-        <p><strong>Not a verdict on a site. A counter-offer on an ask</strong> — over data granularity, for a stage, withheld named. PeerCheck does not decide that a peer is trusted in general; it decides what this peer may receive for this task.</p>
-        <p class="note">Synthetic sample — nothing outside this site contacted yet. Answers are self-declared and
-           unverified; reduced is not anonymous. PeerCheck is a decision aid and machine-readable offer, not a vault:
-           it sends nothing on your behalf.</p>
         <div class="tour" aria-label="Judge tour, three stops">
           <p class="tour-title">45-second tour</p>
           <ol>
@@ -45,6 +36,15 @@
           </ol>
           <p class="note">Escapable any time — every stop uses the real controls below.</p>
         </div>
+        <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,
+           live location and exact income to a rental listing at enquiry stage. PeerCheck rehearsed the ask first
+           and counter-offered an age band, suburb, relay address, first name and income band —
+           <strong>7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent</strong> —
+           and our labelled synthetic partner manager accepted less for an inspection enquiry.</p>
+        <p><strong>Not a verdict on a site. A counter-offer on an ask</strong> — over data granularity, for a stage, withheld named. PeerCheck does not decide that a peer is trusted in general; it decides what this peer may receive for this task.</p>
+        <p class="note">Synthetic sample — nothing outside this site contacted yet. Answers are self-declared and
+           unverified; reduced is not anonymous. PeerCheck is a decision aid and machine-readable offer, not a vault:
+           it sends nothing on your behalf.</p>
       </section>
 
       <section id="rehearse" aria-labelledby="rehearse-heading" tabindex="-1">
@@ -72,13 +72,14 @@
         <p class="eyebrow">● PEERCHECK ASSISTANT</p>
         <h2 id="assistant-heading">Ask PeerCheck</h2>
         <p>Chat with the agent crew. The deterministic verdict above is decided by code; a model may explain it
-           but can never upgrade a BLOCK. Your messages go to the model provider you choose in AI model settings;
+           but can never upgrade a BLOCK. Your messages go to the model provider you choose under the ⚙ AI model settings button
+           (the separate ⚙ Developer button only shows a technical trace — it is not where keys go);
            with no key, a labelled scripted demo answers. Your key, if you add one, goes only to your chosen
            router — never to a peer, and PeerCheck has no server.</p>
         <details class="byok-help">
           <summary>If your own key does not work</summary>
           <ul>
-            <li><strong>401 / key rejected:</strong> the provider refused that key. Re-paste it in AI model settings; PeerCheck never echoes it.</li>
+            <li><strong>401 / key rejected:</strong> the provider refused that key. Re-paste it under ⚙ AI model settings (not ⚙ Developer); PeerCheck never echoes it.</li>
             <li><strong>404 / model or endpoint not found:</strong> the endpoint address or model name does not match your provider.</li>
             <li><strong>Network or CORS error:</strong> your browser could not reach that provider directly — the
               provider must allow browser (CORS) calls. Checked 28 Dec 2026: NVIDIA NIM&rsquo;s direct endpoint
@@ -130,9 +131,18 @@
            <a href="ADOPTING.md">adopting guide</a>, and adoption today is none claimed.</p>
       </section>
     </main>
-    <footer><p>PeerCheck — the counter-offer layer for agent sites. Standalone entry built new for the Open Agentic
+    <footer id="kit">
+      <p><strong>Kit &amp; docs for builders:</strong></p>
+      <nav class="kit-links" aria-label="Kit and documentation">
+        <a href="https://github.com/Ravn420/peercheck-agentic-web">GitHub repository</a>
+        <a href="ADOPTING.md">Adopting guide (ADOPTING.md)</a>
+        <a href="EVIDENCE.md">Evidence (EVIDENCE.md)</a>
+        <a href="vectors.json">Test vectors</a>
+      </nav>
+      <p>PeerCheck — the counter-offer layer for agent sites. Standalone entry built new for the Open Agentic
       Web Challenge. Synthetic samples labelled; no accounts; nothing you type here is sent to a PeerCheck server
-      (there is none).</p></footer>
+      (there is none).</p>
+    </footer>
 
     <dialog id="consent-dialog" aria-labelledby="consent-heading" aria-describedby="consent-text">
       <p class="eyebrow">◐ CONSENT BEFORE CONTACT</p>

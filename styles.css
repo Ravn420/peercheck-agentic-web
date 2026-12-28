@@ -376,3 +376,31 @@ footer{line-height:1.65}
   button,.sample,.toggle,.sealed-token,.share-instead,.proceed-bar{border:1px solid CanvasText;box-shadow:none}
   .sealed-pill::before{background:CanvasText;box-shadow:none}
 }
+
+/* GUI access fixes (Jay approved 29 Dec 2026): tour first screen, sticky
+   proceed from verdict hero, jump links, kit/docs links. */
+#verdict{display:block}
+#verdict>*+*{margin-top:18px}
+#persona,#offer-slip,#receipt,#partner-send{scroll-margin-top:16px}
+.verdict-jumps{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.verdict-jumps-label{font-weight:850;letter-spacing:.1em;text-transform:uppercase;font-size:.8rem;color:var(--muted)}
+.verdict-jumps a{display:inline-flex;align-items:center;min-height:48px;padding:10px 16px;
+  border:1px solid var(--line-strong);border-radius:999px;background:rgb(var(--panel-2-rgb)/.85);
+  color:var(--ink);font-weight:800;text-decoration:none}
+.verdict-jumps a:hover{border-color:var(--cyan);color:var(--cyan)}
+/* Sticky wrapper spans the tall verdict container, so the equal-weight bar
+   engages from the hero and stays reachable through toggles/persona/receipt. */
+.proceed-sticky{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));z-index:5}
+.proceed-bar{position:static}
+.kit-links{display:flex;flex-wrap:wrap;gap:6px 18px;margin-block:8px 16px}
+.kit-links a{min-height:48px;display:inline-flex;align-items:center;font-weight:800}
+footer p strong{color:var(--ink)}
+@media (max-width:640px){
+  .tour{padding:14px}
+  .tour ol{margin:10px 0}
+  .tour li{flex:1 1 42%}
+  .tour button{width:100%}
+  .verdict-jumps a{padding-inline:14px}
+}
+@media print{.proceed-sticky,.verdict-jumps{display:none!important}}
+@media (forced-colors:active){.verdict-jumps a{border:1px solid CanvasText}}

@@ -691,5 +691,27 @@ ok("first/only/unique/nobody claim grep clean",
   !/\b(world'?s first|industry.first|only (one|tool|site) that)\b/i.test(indexHtml + readText("ADOPTING.md") + readText("README.md")));
 ok("offer vectors present (30)", vectors.cases.filter((c) => c.kind === "offer").length === 30);
 
+// --- GUI access fixes: tour first, sticky proceed, labels, kit, jumps ---
+const stylesCss = readText("styles.css");
+ok("tour controls above intro paragraphs",
+  indexHtml.indexOf('id="tour-1"') < indexHtml.indexOf("Maya&rsquo;s agent was about"));
+ok("proceed mounts right after verdict hero, before toggles/persona",
+  appJs.indexOf('mount("proceed-box")') < appJs.indexOf("renderToggles(result);") &&
+  appJs.includes('proceedBox.className = "proceed-sticky"') &&
+  stylesCss.includes(".proceed-sticky{position:sticky"));
+ok("Developer vs AI model settings clarified",
+  indexHtml.includes("⚙ AI model settings button") &&
+  indexHtml.includes("⚙ Developer button only shows a technical trace"));
+ok("kit/docs links in nav and footer",
+  indexHtml.includes('href="#kit"') &&
+  indexHtml.includes("https://github.com/Ravn420/peercheck-agentic-web") &&
+  indexHtml.includes('href="ADOPTING.md"') && indexHtml.includes('href="EVIDENCE.md"'));
+ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
+  appJs.includes('["Accept less", "#persona"]') &&
+  appJs.includes('["Offer slip", "#offer-slip"]') &&
+  appJs.includes('["Partner", "#partner-send"]') &&
+  appJs.includes('["Receipt", "#receipt"]') &&
+  appJs.includes('partnerButton.id = "partner-send"'));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

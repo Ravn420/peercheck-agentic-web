@@ -235,6 +235,18 @@ function render(result, { focusHeading = false } = {}) {
     },
   });
 
+  const jumpLinks = [];
+  if (result.sample === "good-peer" && result.verdict === "ALLOW-LESS") {
+    jumpLinks.push(["Accept less", "#persona"]);
+  }
+  if (result.verdict !== "BLOCK") jumpLinks.push(["Offer slip", "#offer-slip"]);
+  if (result.sample === "good-peer" && result.verdict === "ALLOW-LESS") {
+    jumpLinks.push(["Partner", "#partner-send"]);
+  }
+  jumpLinks.push(["Receipt", "#receipt"]);
+  renderJumpLinks(jumpLinks);
+  mount("proceed-box");
+  renderProceed(result);
   renderToggles(result);
   if (result.blocked.length) {
     verdictBox.append(el("p", "blocked-note",
@@ -248,11 +260,23 @@ function render(result, { focusHeading = false } = {}) {
   mount("receipt");
   renderReceipt(result);
   renderFindings(result);
-  mount("proceed-box");
-  renderProceed(result);
   verdictBox.hidden = false;
   animateIn(verdictBox.querySelector(".verdict-hero"));
   if (focusHeading) heading.focus();
+}
+
+/** Jump links under the verdict so buried sections are one tap away. */
+function renderJumpLinks(links) {
+  if (!links.length) return;
+  const nav = el("nav", "verdict-jumps");
+  nav.setAttribute("aria-label", "Jump to result sections");
+  nav.append(el("span", "verdict-jumps-label", "Jump to:"));
+  for (const [label, href] of links) {
+    const link = el("a", null, label);
+    link.href = href;
+    nav.append(link);
+  }
+  verdictBox.append(nav);
 }
 
 /** Negotiation toggles: the demo beat. Toggling revokes proceed consent. */
@@ -343,6 +367,7 @@ function renderReceipt(result, lists = currentShareLists(result)) {
 function renderProceed(result, lists = null) {
   const proceedBox = $("proceed-box");
   if (!proceedBox) return;
+  proceedBox.className = "";
   proceedBox.replaceChildren();
   if (result.verdict === "BLOCK") {
     proceedBox.append(el("p", "blocked-note",
@@ -359,6 +384,7 @@ function renderProceed(result, lists = null) {
     proceedBox.append(link);
     return;
   }
+  proceedBox.className = "proceed-sticky";
   const bar = el("div", "proceed-bar");
   bar.append(
     button("Proceed — with reduced answers only…", "proceed-button", () => {
@@ -548,6 +574,7 @@ function renderUnreadable(result) {
       }));
     },
   });
+  renderJumpLinks([["Receipt", "#receipt"]]);
   mount("receipt");
   renderReceipt(result);
   verdictBox.hidden = false;
@@ -652,8 +679,10 @@ function renderOfferSlip(result, lists = null) {
   });
   box.append(copyButton);
   if (result.sample === "good-peer") {
-    box.append(button("Send this offer slip to our labelled synthetic partner site", "secondary",
-      () => openPartnerDialog(result)));
+    const partnerButton = button("Send this offer slip to our labelled synthetic partner site", "secondary",
+      () => openPartnerDialog(result));
+    partnerButton.id = "partner-send";
+    box.append(partnerButton);
     box.append(el("p", "note",
       "Separate origin, static completion demo built by the PeerCheck entrant — not a real business, " +
       "not a submitted agentic site, and acceptance implies no tenancy decision."));
