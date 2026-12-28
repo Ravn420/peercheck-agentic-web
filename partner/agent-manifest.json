@@ -1,0 +1,35 @@
+{
+  "brand": "Synthetic Rental Partner",
+  "networks": [
+    {
+      "name": "rental_partner",
+      "front_man": "rental_partner_guide",
+      "hocon": "./rental_partner.network.json",
+      "description": "Synthetic property-manager partner at pre-application enquiry stage. Labelled synthetic; no real listings.",
+      "tags": [
+        "synthetic-partner"
+      ],
+      "sample_queries": [
+        "What details do you need for an inspection enquiry?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://mock",
+    "mock": true,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Synthetic partner. Calls no other sites."
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": [
+      "get_partner_state"
+    ]
+  }
+}

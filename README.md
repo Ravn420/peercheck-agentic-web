@@ -1,7 +1,16 @@
-# PeerCheck
+# PeerCheck — the counter-offer layer for agent sites
 
-Rehearse what another agent site would ask for, negotiate sharing less, and
-get an **ALLOW / ALLOW-LESS / BLOCK** verdict before anything is sent.
+Rehearse it. Share less. Not yes. Not no. Less.
+
+Before one agent site sends anything to another, PeerCheck rehearses the
+ask and counter-offers reduced answers that are enough for the purpose —
+**◐ ALLOW-LESS** first, then **● ALLOW** or **⬣ BLOCK**. Flagship demo:
+Maya's rental enquiry, 7 asked · 5 reduced answers sent · 2 withheld ·
+0 exact values as asked sent, accepted less by our labelled synthetic
+partner manager for an inspection enquiry.
+
+Adopt it: [ADOPTING.md](ADOPTING.md) · Evidence and limits:
+[EVIDENCE.md](EVIDENCE.md) · Vectors: `node run-vectors.mjs`
 
 Standalone entry built new for the Open Agentic Web Challenge. Synthetic
 sample peers (good / broken / hostile) are labelled as such. No accounts, no

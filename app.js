@@ -6,7 +6,12 @@
 // peers are never supplied. Peer text is rendered with textContent only;
 // there is no innerHTML anywhere in this file.
 
-import { SAMPLES, fieldLabel } from "./checker.js";
+import { SAMPLES, fieldLabel, buildOffer, countsLine } from "./checker.js";
+import { MAYA_SYNTHETIC_VALUES } from "./peercheck-negotiate.js";
+
+const PARTNER_ORIGIN = "https://peercheck-rental-partner.pages.dev";
+const consentLog = []; // requests this page made, in plain English
+function logConsent(entry) { consentLog.push(entry); }
 import { runSampleCheck, runUrlCheck } from "./check-runner.js";
 import { classifyTargetUrl } from "./peer-fetch.js";
 import {
@@ -67,18 +72,21 @@ function currentShareLists(result) {
 }
 
 function render(result) {
+  if (result.displayState === "UNREADABLE") { renderUnreadable(result); return; }
   verdictBox.replaceChildren();
   verdictBox.dataset.verdict = result.verdict;
   const icons = { ALLOW: "●", "ALLOW-LESS": "◐", BLOCK: "⬣" };
   const hero = el("div", `verdict-hero verdict-${result.verdict.toLowerCase()}`);
-  hero.append(el("p", "eyebrow", result.verdict === "BLOCK" ? "— AIRLOCK PROTOCOL · SEALED" : "— AIRLOCK PROTOCOL ACTIVE"));
+  hero.append(el("p", "eyebrow", result.verdict === "BLOCK" ? "⬣ NO DATA SENT · RUNTIME NEVER LOADED" : "◐ NOT YES. NOT NO. LESS."));
   const heading = el("h3", "verdict-title");
   heading.append(
     el("span", "verdict-word", `${icons[result.verdict]} ${result.verdict}`),
-    el("span", "verdict-checkpoint", "CHECKPOINT"),
+    el("span", "verdict-checkpoint", result.verdict === "ALLOW-LESS" ? "COUNTER-OFFER" : result.verdict === "BLOCK" ? "SEALED" : "COARSE ONLY"),
   );
   hero.append(heading);
   hero.append(el("p", "verdict-peer", result.label));
+  if (result.verdict === "ALLOW-LESS") hero.append(el("p", "counts-line", countsLine(result)));
+  if (result.synthetic) hero.append(el("p", "synthetic-label", "Synthetic sample — nothing outside this site contacted yet"));
   hero.append(el("p", "verdict-explanation", result.explanation));
   const ring = el("div", "airlock-ring");
   ring.setAttribute("aria-hidden", "true");
@@ -86,23 +94,23 @@ function render(result) {
   ringCore.append(
     el("span", "ring-symbol", icons[result.verdict]),
     el("span", "ring-label", result.verdict),
-    el("span", "ring-sub", result.verdict === "BLOCK" ? "CHAMBER SEALED · NO CONTACT" : "CHAMBER SEALED"),
+    el("span", "ring-sub", result.verdict === "BLOCK" ? "SEALED · NO DATA SENT" : "WITHHELD — NEVER SENT"),
   );
   ring.append(ringCore);
   hero.append(ring);
-  const vented = [...result.withheld.map((w) => w.field), ...result.blocked];
+  const vented = [...result.withheld.filter((w) => !w.counter).map((w) => w.field), ...result.blocked];
   if (vented.length) {
     const chips = el("p", "vented-chips");
     for (const field of vented) chips.append(el("span", "vented-chip", `× ${fieldLabel(field)}`));
     chips.append(el("span", "vented-note", "vented"));
     hero.append(chips);
     hero.append(el("p", "sealed-heading",
-      `WITHHELD — ${vented.length} SEALED TOKEN${vented.length === 1 ? "" : "S"} · NOT SHARED`));
+      `WITHHELD — NEVER SENT (THIS REHEARSAL)`));
     for (const field of vented) {
       const token = el("div", "sealed-token");
       const tokenText = el("span", "sealed-token-text");
       tokenText.append(el("strong", null, fieldLabel(field)),
-        el("span", null, result.blocked.includes(field) ? "Never share · no counter-offer" : "Sealed token · never sent"));
+        el("span", null, result.blocked.includes(field) ? "Never-share · no counter-offer" : (result.withheld.find((w) => w.field === field)?.reason || "Withheld — never sent")));
       token.append(el("span", "sealed-token-icon", "⬣"), tokenText,
         el("span", "sealed-badge", "🔒 SEALED"));
       hero.append(token);
@@ -110,8 +118,13 @@ function render(result) {
   }
   if (result.verdict !== "BLOCK" && result.share.length) {
     const shareRow = el("p", "share-instead");
-    shareRow.append(el("span", null, "● Share instead:"));
-    for (const field of result.share) shareRow.append(el("span", "share-chip", `✓ ${fieldLabel(field)}`));
+    shareRow.append(el("span", null, "◐ Reduced answers offered:"));
+    for (const entry of result.withheld.filter((w) => w.counter)) {
+      shareRow.append(el("span", "share-chip", `${fieldLabel(entry.field)} → ${fieldLabel(entry.counter)} only`));
+    }
+    for (const field of result.share.filter((f) => !result.withheld.some((w) => w.counter === f))) {
+      shareRow.append(el("span", "share-chip", `✓ ${fieldLabel(field)}`));
+    }
     hero.append(shareRow);
   }
   verdictBox.append(hero);
@@ -131,6 +144,7 @@ function render(result) {
         clearProceedConsent(); // share list changed: proceed must be re-consented
         clearStoredPeerLink();
         renderReceipt(result);
+        renderOfferSlip(result);
         renderProceed(result);
       });
       const text = el("span", null, withheldEntry
@@ -145,6 +159,14 @@ function render(result) {
     verdictBox.append(el("p", "blocked-note",
       `Never share: ${result.blocked.map(fieldLabel).join(", ")}. These have no safe counter-offer in an agent exchange.`));
   }
+
+  if (result.sample === "good-peer" && result.verdict === "ALLOW-LESS") {
+    verdictBox.append(renderPersona(result));
+  }
+  const offerBox = el("div", null);
+  offerBox.id = "offer-slip";
+  verdictBox.append(offerBox);
+  renderOfferSlip(result);
 
   const receiptBox = el("div", null);
   receiptBox.id = "receipt";
@@ -182,11 +204,11 @@ function renderReceipt(result) {
   const { share, withheld } = currentShareLists(result);
   const receiptHead = el("div", "receipt-head");
   receiptHead.append(el("h4", null, "Withheld-fields receipt"),
-    el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO CONTACT ✓" : "◐ WITHHELD ✓"));
+    el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO DATA SENT ✓" : "◐ WITHHELD ✓"));
   receiptBox.replaceChildren(receiptHead);
   const rows = [
     ["Peer", result.peerUrl || result.label],
-    ["Verdict", result.verdict],
+    ["Verdict", result.displayState || result.verdict],
     ["It asks for", result.asks.length ? result.asks.map(fieldLabel).join(", ") : "nothing personal found in its published files"],
     ["You would share", result.verdict === "BLOCK" ? "nothing — blocked" : (share.length ? share.map(fieldLabel).join(", ") : "nothing personal")],
     ["Withheld", withheld.length
@@ -196,6 +218,7 @@ function renderReceipt(result) {
       : "nothing"],
     ["Blocked outright", result.blocked.length ? result.blocked.map(fieldLabel).join(", ") : "nothing"],
     ["Origins contacted", result.originsContacted.join(", ") || "none"],
+    ["Consent log (requests this page made)", consentLog.length ? consentLog.join(" · ") : "none recorded"],
     ["Checked at", result.checkedAt],
     ["Fingerprint (SHA-256 of checked files)", result.fingerprint],
   ];
@@ -228,15 +251,15 @@ function renderProceed(result) {
     return;
   }
   const bar = el("div", "proceed-bar");
-  const button = el("button", "proceed-button", "Proceed — without sealed data…");
+  const button = el("button", "proceed-button", "Proceed — with reduced answers only…");
   button.type = "button";
-  const decline = el("button", "secondary decline-button", "Decline — stop this agent");
+  const decline = el("button", "secondary decline-button", "Decline — send nothing");
   decline.type = "button";
   decline.addEventListener("click", () => {
     clearProceedConsent();
     clearStoredPeerLink();
     renderProceed(result);
-    setBusy(false, "Declined. The peer has not been released to the pilot — zero contact.");
+    setBusy(false, "Declined. The peer has not been released to the pilot; no data was sent.");
   });
   bar.append(button, decline);
   proceedBox.append(bar);
@@ -257,6 +280,7 @@ async function checkSample() {
   try {
     const run = await runSampleCheck(state.pickedSample);
     if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); return; }
+    logConsent(`synthetic sample rehearsed same-origin (${state.pickedSample}); 0 external requests`);
     recordResult(run.result, { peerUrl: run.peerUrl, sample: state.pickedSample, origin: run.result.origin, checkConsent: "sample" });
     clearStoredPeerLink();
     render(run.result);
@@ -275,6 +299,7 @@ async function checkTyped(typed, origin) {
       consent: { origin, allowed: true },
     });
     if (!run.ok) { showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); setBusy(false, ""); return; }
+    logConsent(`consented GET of agent files from ${run.origin}`);
     recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
     clearStoredPeerLink();
     render(run.result);
@@ -311,7 +336,7 @@ checkButton.addEventListener("click", () => {
     `PeerCheck would contact ${classified.origin} and fetch only its agent-manifest.json and network file ` +
     "(a plain GET, no personal data, no cookies). Note: if that site redirects, the one request could reach " +
     "another origin before PeerCheck can stop it; PeerCheck discards redirected content and asks you again " +
-    "before using it. Declining means zero contact.";
+    "before using it. Declining means 0 requests made.";
   consentDialog.showModal();
 });
 
@@ -330,10 +355,11 @@ $("consent-decline").addEventListener("click", () => {
   if (pending) recordCheckConsent(pending.origin, false);
   clearProceedConsent();
   clearStoredPeerLink();
+  logConsent("declined before fetch; 0 requests made");
   showMessage(pending?.redirectFrom
     ? `Declined. The redirected content from ${pending.origin} stays discarded and the BLOCK verdict stands.`
-    : "Declined. Nothing was contacted.");
-  setBusy(false, "Declined — zero contact.");
+    : "Declined. 0 requests made.");
+  setBusy(false, "Declined — 0 requests made.");
 });
 consentDialog.addEventListener("cancel", () => { pendingConsent = null; });
 
@@ -353,3 +379,173 @@ $("proceed-decline").addEventListener("click", () => {
   if (state.lastResult) renderProceed(state.lastResult);
   setBusy(false, "Not proceeding. The peer has not been released to the pilot.");
 });
+
+// --- UNREADABLE: couldn't read is not a verdict ---------------------------
+function renderUnreadable(result) {
+  verdictBox.replaceChildren();
+  verdictBox.dataset.verdict = "UNREADABLE";
+  const hero = el("div", "verdict-hero verdict-unreadable");
+  hero.append(el("p", "eyebrow", "◇ COULDN\u2019T READ \u2260 UNSAFE"));
+  const heading = el("h3", "verdict-title");
+  heading.append(el("span", "verdict-word", "◇ UNREADABLE"),
+    el("span", "verdict-checkpoint", "NOT A VERDICT"));
+  hero.append(heading);
+  hero.append(el("p", "verdict-peer", result.label));
+  hero.append(el("p", "verdict-explanation", result.explanation));
+  hero.append(el("p", "note",
+    "What the site owner would add: serve agent-manifest.json publicly with Access-Control-Allow-Origin: * " +
+    "so other agent sites can read it. PeerCheck uses no proxy — a proxy would see every site you rehearse."));
+  const recovery = el("button", null, "Rehearse the synthetic Maya enquiry instead");
+  recovery.type = "button";
+  recovery.addEventListener("click", () => {
+    urlInput.value = "";
+    state.pickedSample = "good-peer";
+    document.querySelector('input[name="sample"][value="good-peer"]')?.click();
+    void checkSample();
+  });
+  hero.append(recovery);
+  verdictBox.append(hero);
+  const receiptBox = el("div", null);
+  receiptBox.id = "receipt";
+  verdictBox.append(receiptBox);
+  renderReceipt(result);
+  verdictBox.hidden = false;
+}
+
+// --- Persona: judge is the property manager --------------------------------
+function renderPersona(result) {
+  const box = el("section", "persona");
+  box.id = "persona";
+  box.append(el("p", "eyebrow", "PERSONA SWITCH"));
+  box.append(el("h4", null, "Now you are the property manager"));
+  box.append(el("p", null,
+    "Maya\u2019s offer slip is on your desk. Purpose checklist for an inspection enquiry — " +
+    "enough for this stage, exact details only at formal application if Maya chooses:"));
+  const list = el("ul", "purpose-list");
+  for (const line of [
+    "Adult \u2713 age band (wide; adult check only)",
+    "Area \u2713 current suburb",
+    "Contactable \u2713 relay address (example; PeerCheck operates no relay)",
+    "Affordability \u2713 income band (self-declared, unverified)",
+    "Identity \u2713 first name until a later rung",
+  ]) list.append(el("li", null, line));
+  box.append(list);
+  const outcome = el("p", "persona-outcome");
+  outcome.setAttribute("role", "status");
+  const actions = el("div", "persona-actions");
+  const accept = el("button", null, "Accept less");
+  accept.type = "button";
+  accept.addEventListener("click", () => {
+    outcome.textContent = "Accept less — purpose met for an inspection enquiry. " +
+      "Later rung, if Maya chooses to apply: formal application exact pack via the agency\u2019s official channel. " +
+      "Nothing exact was sent to reach this point.";
+  });
+  const insist = el("button", "secondary", "Insist on exact income");
+  insist.type = "button";
+  insist.addEventListener("click", () => {
+    outcome.textContent = "The manager insists on exact income at enquiry stage. Maya declines. " +
+      "Receipt stands: 0 exact values as asked sent, and the enquiry simply does not proceed. " +
+      "A refusal is itself a result worth showing.";
+  });
+  actions.append(accept, insist);
+  box.append(actions, outcome);
+  return box;
+}
+
+// --- Offer slip -------------------------------------------------------------
+function currentOffer(result) {
+  const { share } = currentShareLists(result);
+  return buildOffer(result, {
+    share,
+    values: result.sample === "good-peer" ? MAYA_SYNTHETIC_VALUES : undefined,
+  });
+}
+function renderOfferSlip(result) {
+  const box = $("offer-slip");
+  if (!box) return;
+  box.replaceChildren();
+  if (result.verdict === "BLOCK") return;
+  const offer = currentOffer(result);
+  box.append(el("h4", null, "Offer slip — peercheck-offer/v0.1 (draft proposal)"));
+  const table = el("table", "receipt offer-table");
+  const head = el("tr", null);
+  head.append(el("th", null, "Asked"), el("th", null, "Offered instead"));
+  table.append(head);
+  for (const o of offer.offers) {
+    const row = el("tr", null);
+    row.append(el("td", null, o.asked),
+      el("td", null, `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`));
+    table.append(row);
+  }
+  for (const w of offer.withheld) {
+    const row = el("tr", null);
+    row.append(el("td", null, w.asked), el("td", null, "Withheld — never sent (this rehearsal)"));
+    table.append(row);
+  }
+  box.append(table);
+  const details = el("details", "offer-json");
+  details.append(el("summary", null, "Machine-readable offer object (JSON)"));
+  details.append(el("pre", "mono", JSON.stringify(offer, null, 2)));
+  box.append(details);
+  if (result.sample === "good-peer") {
+    const partnerBtn = el("button", "secondary",
+      "Send this offer slip to our labelled synthetic partner site");
+    partnerBtn.type = "button";
+    partnerBtn.addEventListener("click", () => openPartnerDialog(result));
+    box.append(partnerBtn);
+    box.append(el("p", "note",
+      "Separate origin, static completion demo built by the PeerCheck entrant — not a real business, " +
+      "not a submitted agentic site, and acceptance implies no tenancy decision."));
+  }
+}
+
+// --- Synthetic partner handoff (fragment, synthetic values only) ------------
+let pendingPartnerUrl = null;
+function openPartnerDialog(result) {
+  const offer = currentOffer(result);
+  const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(offer))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  pendingPartnerUrl = `${PARTNER_ORIGIN}/#offer=${encoded}`;
+  $("partner-text").textContent =
+    `This opens ${PARTNER_ORIGIN} in a new tab. Exactly these 5 synthetic reduced values travel in the ` +
+    `URL fragment (never sent to a server, stripped from history on arrival): ` +
+    offer.offers.map((o) => `${o.offered_label}: ${o.value || "(label only)"}`).join("; ") +
+    `. Withheld fields are named in the slip but carry no values. The handoff is unauthenticated and ` +
+    `synthetic; opening the tab discloses your IP/browser to that origin, as any link does.`;
+  $("partner-dialog").showModal();
+}
+$("partner-allow").addEventListener("click", () => {
+  $("partner-dialog").close();
+  if (pendingPartnerUrl) {
+    logConsent(`offer slip opened on synthetic partner origin ${PARTNER_ORIGIN} (fragment only)`);
+    window.open(pendingPartnerUrl, "_blank", "noopener");
+  }
+  pendingPartnerUrl = null;
+});
+$("partner-decline").addEventListener("click", () => {
+  $("partner-dialog").close();
+  pendingPartnerUrl = null;
+  setBusy(false, "Partner handoff declined. Nothing was sent.");
+});
+
+// --- Judge tour (3 stops, real controls) + land mid-rehearsal ---------------
+$("tour-1").addEventListener("click", () => {
+  urlInput.value = "";
+  document.querySelector('input[name="sample"][value="good-peer"]')?.click();
+  void checkSample().then(() => $("verdict").scrollIntoView({ behavior: "smooth", block: "start" }));
+});
+$("tour-2").addEventListener("click", async () => {
+  if (state.lastResult?.sample !== "good-peer") {
+    urlInput.value = "";
+    document.querySelector('input[name="sample"][value="good-peer"]')?.click();
+    await checkSample();
+  }
+  $("persona")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("persona")?.querySelector("button")?.focus();
+});
+$("tour-3").addEventListener("click", () => {
+  $("peer-url").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("peer-url").focus();
+});
+// Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
+void checkSample();

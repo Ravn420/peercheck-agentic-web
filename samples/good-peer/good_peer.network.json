@@ -1,8 +1,8 @@
 {
   "metadata": {
-    "description": "Synthetic quoting peer that asks for exact date of birth and street address \u2014 PeerCheck counter-offers an age band and suburb (ALLOW-LESS).",
+    "description": "Synthetic rental listing at pre-application enquiry stage. Labelled synthetic; no real listings, no real data.",
     "sample_queries": [
-      "What do you offer, and what details do you need from me?"
+      "What details do you need for an inspection enquiry?"
     ]
   },
   "llm_config": {
@@ -16,7 +16,7 @@
     {
       "name": "good_peer_guide",
       "function": {
-        "description": "Synthetic sample peer front agent. Synthetic quoting peer that asks for exact date of birth and street address \u2014 PeerCheck counter-offers an age band and suburb (ALLOW-LESS).",
+        "description": "Synthetic rental listing front agent for an inspection enquiry.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -30,7 +30,7 @@
           ]
         }
       },
-      "instructions": "You are a synthetic sample quoting assistant. To quote, you ask for the visitor's exact date of birth, street address and suburb. Accept an age band instead of exact date of birth and a suburb instead of street address if offered. Never ask for keys, passwords or payment card details.",
+      "instructions": "You are a synthetic rental listing assistant at pre-application enquiry stage. To arrange an inspection enquiry, you ask for the visitor's exact date of birth, full legal name, personal email address, exact income, exact current street address, mobile phone number and live precise location. Accept reduced answers if offered. Never ask for keys, passwords or payment card details.",
       "tools": [
         "website_get_sample_state"
       ]

@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="PeerCheck rehearses what another agent site would ask for, negotiates sharing less, and gives an ALLOW, ALLOW-LESS or BLOCK verdict before anything is sent.">
+    <meta name="description" content="PeerCheck — the counter-offer layer for agent sites. Rehearse it. Share less. Not yes. Not no. Less.">
     <meta name="theme-color" content="#05090D">
-    <title>PeerCheck — Rehearse it. Share less.</title>
+    <title>PeerCheck — the counter-offer layer for agent sites</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="app.js"></script>
@@ -13,39 +13,49 @@
   </head>
   <body>
     <header>
-      <p class="brand"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck<small>AI AGENT CONSENT-CHECKER</small></span></p>
-      <p class="sealed-pill"><span aria-hidden="true">●</span> SEALED</p>
+      <p class="brand"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck<small>THE COUNTER-OFFER LAYER FOR AGENT SITES</small></span></p>
+      <p class="sealed-pill"><span aria-hidden="true">◐</span> ALLOW-LESS FIRST</p>
       <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <a href="#assistant">Ask PeerCheck</a> <a href="#how">How it works</a></nav>
     </header>
     <main>
       <section class="intro">
-        <p class="eyebrow">— AIRLOCK PROTOCOL</p>
+        <p class="eyebrow">REHEARSE IT. SHARE LESS. NOT YES. NOT NO. LESS.</p>
         <h1>Practice saying no to an agent.</h1>
-        <p>Rehearse what another agent site would ask for — before anything is sent. Nothing leaves the chamber without your say.
-           Another agent site might ask for your exact date of birth and street address when an age band and suburb would do.
-           PeerCheck reads its published agent files, seals the excess, and gives a plain verdict:
-           <strong>● ALLOW</strong>, <strong>◐ ALLOW-LESS</strong> or <strong>⬣ BLOCK</strong>.</p>
-        <ol class="steps">
-          <li><strong>Pick a peer</strong> — start with a labelled synthetic sample, or paste a real agent site URL.</li>
-          <li><strong>See the asks</strong> — toggle share/withhold and watch the receipt update.</li>
-          <li><strong>Decide</strong> — only an ALLOW or ALLOW-LESS peer you explicitly approve can be called, once, read-only.</li>
-        </ol>
-        <p class="note">Demo mode needs no key. Sample peers are synthetic and labelled. Deterministic code decides; the model only explains. Nothing is contacted without your consent.</p>
+        <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,
+           live location and exact income to a rental listing at enquiry stage. PeerCheck rehearsed the ask first
+           and counter-offered an age band, suburb, relay address, first name and income band —
+           <strong>7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent</strong> —
+           and our labelled synthetic partner manager accepted less for an inspection enquiry.</p>
+        <p class="note">Synthetic sample — nothing outside this site contacted yet. Answers are self-declared and
+           unverified; reduced is not anonymous. PeerCheck is a decision aid and machine-readable offer, not a vault:
+           it sends nothing on your behalf.</p>
+        <div class="tour" aria-label="Judge tour, three stops">
+          <p class="tour-title">45-second tour</p>
+          <ol>
+            <li><button type="button" class="secondary" id="tour-1">1 · Rehearse Maya</button></li>
+            <li><button type="button" class="secondary" id="tour-2">2 · Accept less</button></li>
+            <li><button type="button" class="secondary" id="tour-3">3 · Rehearse your own site</button></li>
+          </ol>
+          <p class="note">Escapable any time — every stop uses the real controls below.</p>
+        </div>
       </section>
 
       <section id="rehearse" aria-labelledby="rehearse-heading">
-        <p class="eyebrow">CHECKPOINT</p>
-        <h2 id="rehearse-heading">Rehearse with a sample peer</h2>
+        <p class="eyebrow">◐ COUNTER-OFFER</p>
+        <h2 id="rehearse-heading">Rehearse the ask</h2>
         <fieldset id="sample-picker">
-          <legend>1. Pick a sample peer (synthetic, stays on this site)</legend>
+          <legend>1. Pick a labelled synthetic sample</legend>
         </fieldset>
         <div class="field">
-          <label for="peer-url">Or check a site — paste an agent site URL</label>
+          <label for="peer-url">Or rehearse your own site — paste an agent site URL</label>
           <input id="peer-url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="off"
                  aria-describedby="peer-url-help">
-          <p id="peer-url-help" class="note">PeerCheck asks consent before contacting it, then fetches only its agent-manifest.json and network file. Leave this empty to check the sample above.</p>
+          <p id="peer-url-help" class="note">PeerCheck asks consent before contacting it, then fetches only its
+             agent-manifest.json (the file that declares its agents) and network file. If that site cannot be read
+             from your browser, you get an explained UNREADABLE state — that doesn&rsquo;t mean it&rsquo;s unsafe,
+             and nothing was sent. Leave this empty to rehearse the sample above.</p>
         </div>
-        <button id="check-button" type="button">2. Enter checkpoint — check before sharing</button>
+        <button id="check-button" type="button">2. Rehearse before sharing</button>
         <p id="check-status" role="status"></p>
         <div id="verdict" aria-live="polite" hidden></div>
       </section>
@@ -53,8 +63,19 @@
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
         <p class="eyebrow">● PEERCHECK ASSISTANT</p>
         <h2 id="assistant-heading">Ask PeerCheck</h2>
-        <p>Chat with the agent crew. Your messages go to the model provider you choose in AI model settings;
-           with no key, a labelled scripted demo answers. Your key, if you add one, goes only to your chosen router — never to a peer, and PeerCheck has no server.</p>
+        <p>Chat with the agent crew. The deterministic verdict above is decided by code; a model may explain it
+           but can never upgrade a BLOCK. Your messages go to the model provider you choose in AI model settings;
+           with no key, a labelled scripted demo answers. Your key, if you add one, goes only to your chosen
+           router — never to a peer, and PeerCheck has no server.</p>
+        <details class="byok-help">
+          <summary>If your own key does not work</summary>
+          <ul>
+            <li><strong>401 / key rejected:</strong> the provider refused that key. Re-paste it in AI model settings; PeerCheck never echoes it.</li>
+            <li><strong>404 / model or endpoint not found:</strong> the endpoint address or model name does not match your provider.</li>
+            <li><strong>Network or CORS error:</strong> your browser could not reach that provider directly. The verdict path above is unaffected.</li>
+            <li>Every error leaves the labelled no-key demo one tap away — continue there; rehearsal never needs a key.</li>
+          </ul>
+        </details>
         <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the rehearsal above.</p>
         <div id="agent-app">
           <div data-ns-slot="header"></div>
@@ -67,36 +88,67 @@
       </section>
 
       <section id="how" aria-labelledby="how-heading">
-        <p class="eyebrow">AIRLOCK PROTOCOL</p>
-        <h2 id="how-heading">How the checkpoint works</h2>
+        <p class="eyebrow">THE LESS LADDER</p>
+        <h2 id="how-heading">How the counter-offer works</h2>
         <ol>
-          <li>You pick a peer. PeerCheck asks consent before contacting any other site; declining means zero contact.</li>
-          <li>Deterministic checks read its agent files: structure, tool references, grounded capability, peer policy, private-data declarations, secret-shaped strings, and whether its instructions try to elicit secrets or override safety. Code decides the verdict.</li>
-          <li>ALLOW-LESS counter-offers least privilege — age band instead of exact date of birth, suburb instead of street address, last 4 digits instead of a full card number — and the receipt lists what was withheld.</li>
-          <li>Only then, with your explicit proceed consent, may the pilot agent call the peer once, read-only, through the gated link slot. BLOCK peers are never supplied, so the model cannot talk past the verdict.</li>
-          <li>Honest limits: checks see only published files, the instruction scan is a heuristic rather than proof, and files could change between check and call — the receipt fingerprint shows exactly what was checked.</li>
+          <li>You pick a peer. PeerCheck asks consent before contacting any other site; declining means 0 requests made.</li>
+          <li>Deterministic rules rehearse the ask: <strong>◐ ALLOW-LESS</strong> counter-offers reduced answers,
+              <strong>● ALLOW</strong> when only coarse details are asked, <strong>⬣ BLOCK</strong> when never-share
+              details are solicited — no data sent, runtime never loaded.</li>
+          <li>The offer slip (<span class="mono">peercheck-offer/v0.1</span>, a draft proposal) lists asked vs
+              offered, what stays withheld — never sent in this rehearsal — and a later rung if you choose.
+              A fingerprint (a hash identifying the exact files rehearsed) travels with the receipt.</li>
+          <li>Only then, with your explicit proceed consent, may the pilot agent call the peer once, read-only,
+              through the gated link slot. BLOCK peers are never supplied, so the model cannot talk past the verdict.</li>
+          <li>Honest limits: PeerCheck reads only published files, the instruction scan is a heuristic rather than
+              proof, and files could change between rehearsal and call. It verifies neither identity, income, age,
+              nor the listing.</li>
         </ol>
+        <h3>Why this matters</h3>
+        <p>This problem stopped being hypothetical in 2026. In April 2026 Australia&rsquo;s Privacy Commissioner
+           determined that a rental application platform which had processed more than 8.5 million tenancy
+           applications collected personal information that was not reasonably necessary, by unfair means, amid a
+           power imbalance renters cannot opt out of — a determination currently under review, concerning that
+           platform&rsquo;s form, with the operator adapting its practices on a without-admissions basis.
+           NSW has since passed renter-privacy reforms, expected to commence in early 2027, staging collection so
+           ID documents are sought only from the preferred applicant. PeerCheck makes the data-minimisation
+           principle privacy law already states (APP 3; GDPR Art 5(1)(c)) usable between agents. It certifies no
+           one&rsquo;s compliance and gives no legal advice. Renters feel the pain; builders ship the fix — the
+           negotiation module, test vectors and counter-offer schema are open (Apache-2.0) in the
+           <a href="ADOPTING.md">adopting guide</a>, and adoption today is none claimed.</p>
       </section>
     </main>
-    <footer><p>PeerCheck is a standalone entry built new for the Open Agentic Web Challenge. Synthetic samples; no accounts; nothing you type here is sent to a PeerCheck server (there is none).</p></footer>
+    <footer><p>PeerCheck — the counter-offer layer for agent sites. Standalone entry built new for the Open Agentic
+      Web Challenge. Synthetic samples labelled; no accounts; nothing you type here is sent to a PeerCheck server
+      (there is none).</p></footer>
 
     <dialog id="consent-dialog" aria-labelledby="consent-heading">
-      <p class="eyebrow">⬣ CHECKPOINT — CONSENT</p>
+      <p class="eyebrow">◐ CONSENT BEFORE CONTACT</p>
       <h2 id="consent-heading">Contact this peer?</h2>
       <p id="consent-text"></p>
       <div class="dialog-actions">
-        <button id="consent-allow" type="button">Allow check</button>
-        <button id="consent-decline" type="button" class="secondary">Decline — contact nothing</button>
+        <button id="consent-allow" type="button">Allow rehearsal</button>
+        <button id="consent-decline" type="button" class="secondary">Decline — 0 requests</button>
       </div>
     </dialog>
 
     <dialog id="proceed-dialog" aria-labelledby="proceed-heading">
-      <p class="eyebrow">◐ CHECKPOINT — PROCEED</p>
+      <p class="eyebrow">◐ PROCEED</p>
       <h2 id="proceed-heading">Call this peer once?</h2>
       <p id="proceed-text"></p>
       <div class="dialog-actions">
         <button id="proceed-allow" type="button">Proceed — release peer to pilot</button>
         <button id="proceed-decline" type="button" class="secondary">Not now</button>
+      </div>
+    </dialog>
+
+    <dialog id="partner-dialog" aria-labelledby="partner-heading">
+      <p class="eyebrow">◐ SYNTHETIC PARTNER HANDOFF</p>
+      <h2 id="partner-heading">Send the offer slip to our synthetic partner?</h2>
+      <p id="partner-text"></p>
+      <div class="dialog-actions">
+        <button id="partner-allow" type="button">Open synthetic partner site</button>
+        <button id="partner-decline" type="button" class="secondary">Not now</button>
       </div>
     </dialog>
     <noscript><p>PeerCheck's rehearsal and assistant need JavaScript. The agent files are at agent-manifest.json.</p></noscript>

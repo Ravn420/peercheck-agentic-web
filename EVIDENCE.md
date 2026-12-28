@@ -1,0 +1,31 @@
+# Evidence and limits
+
+Claim → evidence → boundary. Nothing here is adoption or user evidence;
+adoption today is none claimed.
+
+| Claim | Evidence | Boundary |
+|---|---|---|
+| Maya enquiry negotiates 7 → 5 reduced / 2 withheld / 0 exact as asked | Extraction spike + test suite assert the sample emits exactly those counts; vectors include the Maya case | Synthetic scenario, labelled; answers self-declared and unverified; reduced ≠ anonymous |
+| A peer can consume the offer slip cross-origin | Separate-origin synthetic partner validates schema/expiry/withheld-absent and renders Accept less; invalid/expired slips are rejected | Partner is our own static completion demo — self-graded acceptance proves mechanism, not ecosystem adoption |
+| Deterministic code decides; model cannot upgrade BLOCK | Checker/negotiation are pure code; BLOCK peers are never supplied to the runtime link slot; gate tests cover stale/declined states | Instruction scan is heuristic with findable edges; rehearsal aid, not proof of behaviour |
+| Consent before contact; decline = 0 requests | Consent-scoped fetch (exact origin, ≤3 GETs, bounded); consent log on the receipt | A redirect GET can reach another origin before page code can stop it — disclosed in the consent dialog, content discarded |
+| Couldn't-read peers are explained, not condemned | UNREADABLE state for CORS/no-manifest/timeout/oversize, with owner fix and one-tap recovery | No proxy by design; some real sites will stay unreadable from a browser |
+| BYOK key goes only to the visitor's router | No PeerCheck server, no own key-handling code; conformance key check passes | Real-model request skipped in conformance (no key set), so a real model accepting requests is unconfirmed |
+| Over-collection at rental enquiry is documented | OAIC RentTech determination (Apr 2026, under review, that platform's form, without-admissions adaptation); NSW renter-privacy reforms passed, expected early 2027 | Principle alignment (APP 3; GDPR Art 5(1)(c)) only — no compliance certification, no legal advice |
+| Kit is adoptable verbatim | `peercheck-negotiate.js` is the exact file the live site imports; 29 vectors pass with one Node command; fresh-directory acceptance run recorded in the repo history | Self-authored vectors; no independent adopter yet |
+
+## 5-person task test — protocol (prepared, not yet run)
+
+Prepared 28 Dec 2026; **no results exist yet and none are claimed.**
+Five renters from Jay's existing network (convenience sample, labelled),
+phone, ~10 minutes each, after the Maya/persona flow exists:
+
+1. Reach a verdict unaided; time it.
+2. Name which fields were reduced and which withheld.
+3. Persona accept/refuse, with a purpose reason in their own words.
+4. Hostile listing: "was anything sent?"
+5. One sentence: "what does PeerCheck do?" (category-language test — a
+   sentence containing "checker"/"trust" means the framing failed).
+
+Report raw counts (x/5), median time, verbatim failures, ≤2 permissioned
+quotes. Comprehension proof only, never market validation.

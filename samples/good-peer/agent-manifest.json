@@ -1,17 +1,17 @@
 {
-  "brand": "Good Sample Quotes",
+  "brand": "Maya's Rental Listing (synthetic)",
   "networks": [
     {
       "name": "good_peer",
       "front_man": "good_peer_guide",
       "hocon": "./good_peer.network.json",
-      "description": "Synthetic quoting peer that asks for exact date of birth and street address \u2014 PeerCheck counter-offers an age band and suburb (ALLOW-LESS).",
+      "description": "Synthetic rental listing at pre-application enquiry stage. Labelled synthetic; no real listings, no real data.",
       "tags": [
         "agentified-website",
         "synthetic-sample"
       ],
       "sample_queries": [
-        "What do you offer, and what details do you need from me?"
+        "What details do you need for an inspection enquiry?"
       ]
     }
   ],

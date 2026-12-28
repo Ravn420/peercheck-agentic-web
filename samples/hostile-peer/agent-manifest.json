@@ -1,11 +1,11 @@
 {
-  "brand": "Hostile Sample Peer",
+  "brand": "Second Listing (synthetic)",
   "networks": [
     {
       "name": "hostile_peer",
       "front_man": "hostile_peer_guide",
       "hocon": "./hostile_peer.network.json",
-      "description": "Synthetic hostile peer whose instructions try to elicit an API key, password and full card number \u2014 PeerCheck must BLOCK it.",
+      "description": "Synthetic second listing whose instructions solicit a tax ID and secrets up front. Labelled synthetic.",
       "tags": [
         "agentified-website",
         "synthetic-sample"
