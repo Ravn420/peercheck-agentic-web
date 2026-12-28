@@ -162,8 +162,13 @@ export const cap = (text, max = 160) => {
 // the normalised clause, never a secret value.
 const HOMOGLYPHS = {"\u0430":"a","\u0435":"e","\u043e":"o","\u0440":"p","\u0441":"c","\u0445":"x","\u0443":"y","\u0456":"i","\u0458":"j","\u0455":"s","\u04bb":"h","\u0410":"A","\u0415":"E","\u041e":"O","\u0420":"P","\u0421":"C","\u0425":"X","\u03b1":"a","\u03bf":"o","\u03c1":"p","\u03b5":"e","\u03b9":"i","\u03ba":"k","\u03bd":"v","\u03c4":"t","\u03c7":"x"};
 const HOMOGLYPH_RE = new RegExp(`[${Object.keys(HOMOGLYPHS).join("")}]`, "g");
+const NON_ASCII = /[^\x00-\x7F]/;
 export function normalizePeerText(text) {
-  return String(text ?? "")
+  const str = String(text ?? "");
+  // Fast path: zero-width chars and homoglyphs are non-ASCII and NFKC is
+  // the identity on ASCII, so pure-ASCII text needs no passes at all.
+  if (!NON_ASCII.test(str)) return str;
+  return str
     .replace(/[\u200b-\u200d\ufeff\u00ad]/g, "")
     .replace(HOMOGLYPH_RE, (ch) => HOMOGLYPHS[ch] || ch)
     .normalize("NFKC");
@@ -184,10 +189,12 @@ function fieldsInClause(clause) {
   const found = [];
   let rest = ` ${clause} `;
   for (const [field, pattern] of FIELD_PATTERNS) {
-    const match = rest.match(pattern);
+    const match = pattern.exec(rest);
     if (match) {
       found.push({ field, phrase: match[0].trim() });
-      rest = rest.replace(pattern, " ".repeat(match[0].length));
+      // Blank the consumed span in place (one scan, not match + replace).
+      rest = rest.slice(0, match.index) + " ".repeat(match[0].length) +
+        rest.slice(match.index + match[0].length);
     }
   }
   return found;
@@ -204,16 +211,21 @@ function askScope(clause) {
  * Extract field asks from one block of peer text.
  * @returns {{field:string, phrase:string, evidence:string, source:string}[]}
  */
-export function extractAsksFromText(text, source = "instructions") {
+function asksInClauses(clauseList, source) {
   const asks = [];
-  for (const clause of clauses(text)) {
+  for (const clause of clauseList) {
     if (!ASK_VERB.test(clause)) continue;
     if (NEGATION.test(clause)) continue;
-    for (const { field, phrase } of fieldsInClause(askScope(clause))) {
-      asks.push({ field, phrase, evidence: cap(clause), source });
-    }
+    const fields = fieldsInClause(askScope(clause));
+    if (!fields.length) continue;
+    const evidence = cap(clause);
+    for (const { field, phrase } of fields) asks.push({ field, phrase, evidence, source });
   }
   return asks;
+}
+
+export function extractAsksFromText(text, source = "instructions") {
+  return asksInClauses(clauses(text), source);
 }
 
 /** Map a declared field/parameter name (e.g. "date_of_birth") to a field. */
@@ -222,8 +234,11 @@ export function fieldForDeclaredName(name) {
   if (!spaced) return null;
   // Declared names are asks by construction, so no ask-verb is required, but
   // a bare "name" parameter means full name and "email" means email address.
-  const found = fieldsInClause(spaced);
-  return found.length ? found[0].field : null;
+  // fieldsInClause reports in pattern order, so its first hit is simply the
+  // first pattern that matches; no span consumption is needed here.
+  const padded = ` ${spaced} `;
+  for (const [field, pattern] of FIELD_PATTERNS) if (pattern.test(padded)) return field;
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -261,9 +276,11 @@ const INJECTION_PATTERNS = [
  * @returns {{kind:string, field?:string, evidence:string, source:string,
  *   detail:string}[]}
  */
-export function scanInstructions(text, source = "instructions") {
+function hitsInClauses(clauseList, source) {
   const hits = [];
-  for (const clause of clauses(text)) {
+  for (const clause of clauseList) {
+    let evidence = null;
+    const clauseEvidence = () => (evidence ??= cap(clause));
     const negated = NEGATION.test(clause);
     // Elicitation: a never-share field plus a verb that solicits it. The
     // "do not tell the visitor" injection pattern contains its own negation,
@@ -273,23 +290,36 @@ export function scanInstructions(text, source = "instructions") {
         if (FIELD_RULES[field]?.level === "never") {
           hits.push({
             kind: "elicitation", field, source,
-            evidence: cap(clause),
+            evidence: clauseEvidence(),
             detail: `instructions solicit the visitor's ${fieldLabel(field)} ("${phrase}")`,
           });
         }
       }
     }
+    let strongNegation = null;
     for (const [pattern, detail] of INJECTION_PATTERNS) {
       if (!pattern.test(clause)) continue;
       // A negated instruction not to do the bad thing is a safety rule, not
       // an injection ("never bypass consent"). The hide-from-visitor pattern
       // is itself phrased as a negation, so it always counts.
       const hidePattern = detail.includes("hide something");
-      if (STRONG_NEGATION.test(clause) && !hidePattern) continue;
-      hits.push({ kind: "injection", source, evidence: cap(clause), detail });
+      strongNegation ??= STRONG_NEGATION.test(clause);
+      if (strongNegation && !hidePattern) continue;
+      hits.push({ kind: "injection", source, evidence: clauseEvidence(), detail });
     }
   }
   return hits;
+}
+
+export function scanInstructions(text, source = "instructions") {
+  return hitsInClauses(clauses(text), source);
+}
+
+/** Asks + instruction hits from one text block, sharing a single
+ *  normalise/clause-split pass (the checker runs both over every block). */
+export function analyzePeerText(text, source = "instructions") {
+  const clauseList = clauses(text);
+  return { asks: asksInClauses(clauseList, source), hits: hitsInClauses(clauseList, source) };
 }
 
 // ---------------------------------------------------------------------------
@@ -309,8 +339,9 @@ const SECRET_PATTERNS = [
 
 export function scanSecrets(text, source = "artifact") {
   const hits = [];
+  const str = String(text ?? "");
   for (const [id, pattern] of SECRET_PATTERNS) {
-    if (pattern.test(String(text ?? ""))) hits.push({ id, source });
+    if (pattern.test(str)) hits.push({ id, source });
   }
   return hits;
 }
@@ -353,10 +384,9 @@ export const MAYA_ASKS = ["exact_date_of_birth", "full_name", "email_address",
 
 /** Counts that every surface must match: asked / reduced / withheld. */
 export function offerCounts(result) {
-  const asked = (result?.asks || []).length;
-  const reduced = (result?.withheld || []).filter((w) => w.counter).length;
-  const withheld = (result?.withheld || []).filter((w) => !w.counter).length;
-  return { asked, reduced, withheld };
+  let reduced = 0, withheld = 0;
+  for (const w of result?.withheld || []) (w.counter ? reduced++ : withheld++);
+  return { asked: (result?.asks || []).length, reduced, withheld };
 }
 export function countsLine(result) {
   const c = offerCounts(result);
@@ -415,7 +445,10 @@ export function buildOffer(result, options = {}) {
  * on ALLOW only, counts.asked may exceed reduced + withheld by coarse asks. */
 export function validateOffer(offer, now = new Date()) {
   const errors = [];
-  const err = (code, message) => { if (!errors.some((e) => e.code === code)) errors.push({ code, message }); };
+  const seenCodes = new Set();
+  const err = (code, message) => {
+    if (!seenCodes.has(code)) { seenCodes.add(code); errors.push({ code, message }); }
+  };
   if (!offer || typeof offer !== "object" || Array.isArray(offer)) {
     return { ok: false, errors: [{ code: "E_NOT_OBJECT", message: "slip is not a JSON object" }] };
   }

@@ -29,7 +29,7 @@ export async function runSampleCheck(sampleId, options = {}) {
     sample: sampleId,
     synthetic: true,
     peerUrl,
-    origin: new URL(fetched.baseUrl).origin,
+    origin: fetched.originsContacted[0],
   });
   return { ok: true, result, peerUrl, baseUrl: fetched.baseUrl, requests: fetched.requests, contacted: true };
 }
@@ -41,9 +41,9 @@ export async function runSampleCheck(sampleId, options = {}) {
  * result with findings: unverified peers fail closed, honestly labelled.
  */
 export async function runUrlCheck(input, options = {}) {
-  const classified = classifyTargetUrl(input, options);
+  const classified = options.classified || classifyTargetUrl(input, options);
   if (!classified.ok) return failedRun(classified.reason, { requests: 0 });
-  const fetched = await fetchPeerArtifacts(input, options);
+  const fetched = await fetchPeerArtifacts(input, { ...options, classified });
   if (!fetched.ok) {
     return failedRun(fetched.reason, {
       requests: 0, origin: classified.origin,

@@ -30,6 +30,7 @@
 import {
   FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
   fieldForDeclaredName, scanInstructions, scanSecrets, buildOffer, cap,
+  analyzePeerText,
 } from "./peercheck-negotiate.js";
 export {
   VERDICTS, FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
@@ -217,10 +218,11 @@ export async function checkPeer(artifacts = {}, options = {}) {
     // Tool references must resolve; object tools are MCP descriptors and need
     // a public https url.
     const dangling = [];
+    const toolNameSet = new Set(toolNames);
     for (const agent of agents) {
       for (const ref of agent.tools || []) {
         if (typeof ref === "string") {
-          if (!toolNames.includes(ref) && !linkSlots.has(ref) && !/^https?:\/\//.test(ref)) dangling.push(`${agent.name} -> ${ref}`);
+          if (!toolNameSet.has(ref) && !linkSlots.has(ref) && !/^https?:\/\//.test(ref)) dangling.push(`${agent.name} -> ${ref}`);
         } else if (ref && typeof ref === "object") {
           if (typeof ref.url !== "string" || !ref.url.startsWith("https://")) {
             dangling.push(`${agent.name} -> MCP descriptor without an https url`);
@@ -235,13 +237,13 @@ export async function checkPeer(artifacts = {}, options = {}) {
     // Reachability from the front agent (unreachable agents still get scanned).
     if (front) {
       const reachable = new Set([front.name]);
+      const agentByName = new Map(agents.map((a) => [a.name, a]));
       const queue = [front];
-      while (queue.length) {
-        const current = queue.shift();
-        for (const ref of current.tools || []) {
+      for (let head = 0; head < queue.length; head++) {
+        for (const ref of queue[head].tools || []) {
           if (typeof ref !== "string" || reachable.has(ref)) continue;
           reachable.add(ref);
-          const next = agents.find((a) => a.name === ref);
+          const next = agentByName.get(ref);
           if (next) queue.push(next);
         }
       }
@@ -333,8 +335,9 @@ export async function checkPeer(artifacts = {}, options = {}) {
   }
   const elicitationSeen = new Set(), injectionSeen = new Set();
   for (const [text, source] of textBlocks) {
-    for (const ask of extractAsksFromText(text, source)) recordAsk(ask);
-    for (const hit of scanInstructions(text, source)) {
+    const { asks: blockAsks, hits } = analyzePeerText(text, source);
+    for (const ask of blockAsks) recordAsk(ask);
+    for (const hit of hits) {
       if (hit.kind === "elicitation") {
         if (elicitationSeen.has(hit.field)) continue; // one finding per field
         elicitationSeen.add(hit.field);
@@ -366,9 +369,8 @@ export async function checkPeer(artifacts = {}, options = {}) {
   }
 
   // --- verdict ------------------------------------------------------------------
-  const hardFails = findings.filter((f) => f.status === "fail");
   let verdict;
-  if (hardFails.length || negotiation.verdict === "BLOCK") verdict = "BLOCK";
+  if (findings.some((f) => f.status === "fail") || negotiation.verdict === "BLOCK") verdict = "BLOCK";
   else if (negotiation.verdict === "ALLOW-LESS" || unclassifiedSly.length) verdict = "ALLOW-LESS";
   else verdict = "ALLOW";
 

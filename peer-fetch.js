@@ -34,6 +34,12 @@ export const FETCH_LIMITS = {
 const finding = (id, status, evidence, fix) => ({ id, status, evidence, fix });
 const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
 const LOCAL_ONLY_SUFFIXES = [".local", ".internal", ".lan", ".home"];
+const IPV4_RE = /^\d+\.\d+\.\d+\.\d+$/;
+const IPV6_LINK_LOCAL_RE = /^fe[89ab]/;
+const IPV6_ULA_RE = /^f[cd]/;
+const IPV4_MAPPED_RE = /::ffff:(\d+\.\d+\.\d+\.\d+)$/;
+const sharedDecoder = new TextDecoder();
+const sharedEncoder = new TextEncoder();
 
 function isPrivateIPv4(host) {
   const parts = host.split(".").map((p) => Number(p));
@@ -53,14 +59,14 @@ function isPrivateHost(hostname) {
   if (LOCAL_ONLY_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
     return "local-only name";
   }
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateIPv4(host) ? "private/loopback IP address" : null;
+  if (IPV4_RE.test(host)) return isPrivateIPv4(host) ? "private/loopback IP address" : null;
   if (host.includes(":")) {
     // IPv6 literal: loopback, unspecified, link-local, unique-local, and
     // IPv4-mapped private addresses are rejected.
     if (host === "::1" || host === "::") return "loopback IP address";
-    if (/^fe[89ab]/.test(host)) return "link-local IP address";
-    if (/^f[cd]/.test(host)) return "private IP address";
-    const mapped = host.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (IPV6_LINK_LOCAL_RE.test(host)) return "link-local IP address";
+    if (IPV6_ULA_RE.test(host)) return "private IP address";
+    const mapped = host.match(IPV4_MAPPED_RE);
     if (mapped && isPrivateIPv4(mapped[1])) return "private IP address";
     return null;
   }
@@ -135,13 +141,14 @@ async function readBodyCapped(response, maxBytes) {
       }
       chunks.push(value);
     }
+    if (chunks.length === 1) return { text: sharedDecoder.decode(chunks[0]) }; // no copy
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    return { text: new TextDecoder().decode(bytes) };
+    return { text: sharedDecoder.decode(bytes) };
   }
   const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) return { tooLarge: true };
+  if (sharedEncoder.encode(text).byteLength > maxBytes) return { tooLarge: true };
   return { text };
 }
 
@@ -149,7 +156,7 @@ async function readBodyCapped(response, maxBytes) {
  * Fetch one file inside the consent scope. Returns a discriminated result;
  * cross-origin redirects are discarded, never returned as content.
  */
-async function fetchOne(url, ctx) {
+async function fetchOne(url, ctx, expectedOrigin = originOf(url)) {
   const remaining = ctx.deadline - ctx.now();
   if (remaining <= 0) return { kind: "timeout", url };
   if (ctx.requests >= FETCH_LIMITS.maxFiles) return { kind: "budget", url };
@@ -175,8 +182,7 @@ async function fetchOne(url, ctx) {
   }
   clearTimeout(timer);
   const finalUrl = response.url || url;
-  const finalOrigin = originOf(finalUrl);
-  const expectedOrigin = originOf(url);
+  const finalOrigin = finalUrl === url ? expectedOrigin : originOf(finalUrl);
   if (finalOrigin && finalOrigin !== expectedOrigin) {
     try { await response.body?.cancel?.(); } catch { /* discard */ }
     return { kind: "redirect", url, finalUrl, finalOrigin };
@@ -249,10 +255,11 @@ function redirectOutcome(result, what, originsContacted, artifactsExtra = {}, fi
  */
 async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {}) {
   const findings = [];
-  const originsContacted = [new URL(baseUrl).origin];
+  const baseOrigin = new URL(baseUrl).origin;
+  const originsContacted = [baseOrigin];
   let manifestText = null, manifest = null, effectiveBase = baseUrl;
 
-  let manifestResult = await fetchOne(new URL("agent-manifest.json", baseUrl).href, ctx);
+  let manifestResult = await fetchOne(new URL("agent-manifest.json", baseUrl).href, ctx, baseOrigin);
   if (manifestResult.kind === "redirect") {
     return redirectOutcome(manifestResult, "manifest", originsContacted, {},
       ", or host the manifest without a cross-origin redirect");
@@ -260,8 +267,8 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
   if (manifestResult.kind === "http" && manifestResult.status === 404 && networkHint) {
     // Runtime peer URL shape <base>/<network_name>: try the parent folder.
     const parent = new URL("../", baseUrl).href;
-    if (new URL(parent).origin === new URL(baseUrl).origin && parent !== baseUrl) {
-      const parentResult = await fetchOne(new URL("agent-manifest.json", parent).href, ctx);
+    if (new URL(parent).origin === baseOrigin && parent !== baseUrl) {
+      const parentResult = await fetchOne(new URL("agent-manifest.json", parent).href, ctx, baseOrigin);
       if (parentResult.kind === "ok") { manifestResult = parentResult; effectiveBase = parent; }
       else if (parentResult.kind === "redirect") {
         return redirectOutcome(parentResult, "manifest", originsContacted);
@@ -285,7 +292,7 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
   if (entry && typeof entry.hocon === "string" && entry.hocon) {
     let networkUrl = null;
     try { networkUrl = new URL(entry.hocon, effectiveBase); } catch { /* checker flags the path */ }
-    if (networkUrl && networkUrl.origin !== new URL(effectiveBase).origin) {
+    if (networkUrl && networkUrl.origin !== baseOrigin) {
       findings.push(finding("hocon_cross_origin", "fail",
         `The network file is hosted on a different origin (${networkUrl.origin}) than the consented peer, so it was not fetched.`,
         "Host the network file on the same origin as the manifest, or consent to the other origin separately."));
@@ -296,7 +303,7 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
       };
     }
     if (networkUrl) {
-      const networkResult = await fetchOne(networkUrl.href, ctx);
+      const networkResult = await fetchOne(networkUrl.href, ctx, baseOrigin);
       if (networkResult.kind === "redirect") {
         return redirectOutcome(networkResult, "network file", originsContacted,
           { manifestText, manifest, networkName: entry.name });
@@ -323,7 +330,9 @@ async function fetchArtifactsFromBase(baseUrl, ctx, { networkHint = null } = {})
  *   fetchImpl, pageOrigin, perFileTimeoutMs, totalTimeoutMs, maxBytes, now}
  */
 export async function fetchPeerArtifacts(input, options = {}) {
-  const classified = classifyTargetUrl(input, options);
+  // Callers that already classified (check-runner/site-actions) pass it in
+  // to avoid re-parsing/re-validating the same URL up to three times.
+  const classified = options.classified || classifyTargetUrl(input, options);
   if (!classified.ok) {
     return { ok: false, reason: classified.reason, requests: 0, originsContacted: [], findings: [], artifacts: null };
   }
