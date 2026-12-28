@@ -8,7 +8,7 @@
   --bg:#05090D; --panel:#0B141B; --panel-2:#101E28; --line:#23404F;
   --ink:#EAF6F8; --muted:#A8C0C8; --cyan:#35D6F2; --amber:#F2A93B;
   --block:#FF8A5C; --allow:#56B4E9; --cyan-deep:#0E7C96; --line-strong:#4A7A8F;
-  --cyan-bright:var(--cyan-bright); --on-cyan:var(--on-cyan); --input-bg:var(--input-bg);
+  --cyan-bright:#7FE7FA; --on-cyan:#03222B; --input-bg:#071017;
   --cyan-rgb:53 214 242; --amber-rgb:242 169 59; --block-rgb:255 138 92; --allow-rgb:86 180 233;
   --panel-rgb:11 20 27; --panel-2-rgb:16 30 40;
   --radius:18px; --radius-bar:24px; --max:1120px;
@@ -26,7 +26,7 @@ img,svg,video{display:block;max-width:100%}
 button,input,select,textarea{font:inherit}
 button{min-height:48px;border:2px solid transparent;border-radius:14px;
   background:linear-gradient(180deg,var(--cyan-bright),var(--cyan));color:var(--on-cyan);cursor:pointer;
-  font-weight:800;padding:12px 18px;transition:filter .15s ease,transform .15s ease}
+  font-weight:800;padding:12px 18px;transition:transform .15s ease}
 button:hover{filter:brightness(1.08)} button:active{transform:translateY(1px)}
 button:disabled{cursor:not-allowed;opacity:.55}
 button.secondary{background:rgb(var(--panel-2-rgb)/.85);color:var(--ink);border-color:var(--line-strong)}
@@ -136,7 +136,7 @@ table.receipt th{width:34%;color:var(--muted);font-size:.88rem;letter-spacing:.0
 .finding-fail strong{color:var(--block)} .finding-warn strong{color:var(--amber)} .finding-pass strong{color:var(--allow)}
 .proceed-bar{position:sticky;bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px;
   border:1px solid var(--line);border-radius:var(--radius-bar);padding:12px;
-  background:rgb(var(--panel-rgb)/.96);backdrop-filter:blur(14px);box-shadow:0 24px 60px rgb(0 0 0/.55);z-index:5}
+  background:var(--panel);box-shadow:0 24px 60px rgb(0 0 0/.55);z-index:5}
 .proceed-bar button{min-height:56px}
 #proceed-box p{margin-bottom:12px}
 /* Assistant: runtime owns chat/key controls; theme via its variables only */
@@ -148,6 +148,7 @@ table.receipt th{width:34%;color:var(--muted);font-size:.88rem;letter-spacing:.0
 .assistant-panels{display:grid;gap:12px}
 #how ol{display:grid;gap:12px;padding-inline-start:1.4rem;color:var(--muted);margin-top:16px}
 #how li::marker{color:var(--cyan);font-weight:900}
+#how{content-visibility:auto;contain-intrinsic-size:auto 640px}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:.9rem;padding-block:28px}
 dialog{width:min(calc(100% - 2rem),34rem);max-height:min(90vh,42rem);overflow:auto;color:var(--ink);
   border:1px solid var(--cyan);border-radius:var(--radius-bar);background:linear-gradient(180deg,var(--panel-2),var(--panel));
@@ -175,9 +176,6 @@ dialog h2{margin-bottom:12px} dialog p{color:var(--muted)}
   html{scroll-behavior:auto}
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
   button:active{transform:none} .receipt-stamp{transform:none}
-}
-@media (prefers-reduced-transparency:reduce){
-  .proceed-bar{background:var(--panel);backdrop-filter:none}
 }
 @media print{
   :root{color-scheme:light}

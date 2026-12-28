@@ -71,9 +71,9 @@ const table = (className, rows) => {
   }
   return node;
 };
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const scrollTo = (node, block = "start") => {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  node?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block });
+  node?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block });
 };
 const labelList = (fields) => fields.map(fieldLabel).join(", ");
 const shareListText = (share) => (share.length ? labelList(share) : "nothing personal");
@@ -82,6 +82,8 @@ const shareListText = (share) => (share.length ? labelList(share) : "nothing per
 const resetProceed = () => { clearProceedConsent(); clearStoredPeerLink(); };
 
 // --- Sample picker ------------------------------------------------------------
+const sampleRadios = new Map();
+const pickerFragment = document.createDocumentFragment();
 for (const [id, sample] of Object.entries(SAMPLES)) {
   const label = el("label", "sample");
   const radio = document.createElement("input");
@@ -93,12 +95,14 @@ for (const [id, sample] of Object.entries(SAMPLES)) {
   label.append(radio,
     decorative("span", `sample-icon sample-icon-${id}`, SAMPLE_ICONS[id] || "●"),
     text, decorative("span", "sample-chevron", "›"));
-  picker.append(label);
+  sampleRadios.set(id, radio);
+  pickerFragment.append(label);
 }
+picker.append(pickerFragment); // one live-DOM insertion for the whole picker
 /** Select a bundled sample as the rehearsal target (tour + recovery paths). */
 const pickSample = (id) => {
   urlInput.value = "";
-  document.querySelector(`input[name="sample"][value="${id}"]`)?.click();
+  sampleRadios.get(id)?.click();
 };
 
 function setBusy(busy, message) {
@@ -149,14 +153,15 @@ function renderHero({ verdict, eyebrow, checkpoint, label, summary, extra }) {
 function render(result, { focusHeading = false } = {}) {
   if (result.displayState === "UNREADABLE") { renderUnreadable(result); return; }
   const meta = VERDICT_META[result.verdict];
+  const counts = result.verdict === "ALLOW-LESS" ? countsLine(result) : null;
   const heading = renderHero({
     verdict: result.verdict,
     eyebrow: meta.eyebrow,
     checkpoint: meta.checkpoint,
     label: result.label,
-    summary: `${result.verdict}. ${result.verdict === "ALLOW-LESS" ? countsLine(result) + ". " : ""}Details below.`,
+    summary: `${result.verdict}. ${counts ? counts + ". " : ""}Details below.`,
     extra: (hero) => {
-      if (result.verdict === "ALLOW-LESS") hero.append(el("p", "counts-line", countsLine(result)));
+      if (counts) hero.append(el("p", "counts-line", counts));
       if (result.synthetic) hero.append(el("p", "synthetic-label", "Synthetic sample — nothing outside this site contacted yet"));
       hero.append(el("p", "verdict-explanation", result.explanation));
       const ring = decorative("div", "airlock-ring");
@@ -168,6 +173,8 @@ function render(result, { focusHeading = false } = {}) {
       );
       ring.append(ringCore);
       hero.append(ring);
+      const withheldByField = new Map(result.withheld.map((w) => [w.field, w]));
+      const blockedSet = new Set(result.blocked);
       const vented = [...result.withheld.filter((w) => !w.counter).map((w) => w.field), ...result.blocked];
       if (vented.length) {
         const chips = el("p", "vented-chips");
@@ -177,9 +184,9 @@ function render(result, { focusHeading = false } = {}) {
         for (const field of vented) {
           const tokenText = el("span", "sealed-token-text");
           tokenText.append(el("strong", null, fieldLabel(field)),
-            el("span", null, result.blocked.includes(field)
+            el("span", null, blockedSet.has(field)
               ? "Never-share · no counter-offer"
-              : (result.withheld.find((w) => w.field === field)?.reason || "Withheld — never sent")));
+              : (withheldByField.get(field)?.reason || "Withheld — never sent")));
           const token = el("div", "sealed-token");
           token.append(el("span", "sealed-token-icon", "⬣"), tokenText,
             el("span", "sealed-badge", "🔒 SEALED"));
@@ -192,7 +199,8 @@ function render(result, { focusHeading = false } = {}) {
         for (const entry of result.withheld.filter((w) => w.counter)) {
           shareRow.append(el("span", "share-chip", `${fieldLabel(entry.field)} → ${fieldLabel(entry.counter)} only`));
         }
-        for (const field of result.share.filter((f) => !result.withheld.some((w) => w.counter === f))) {
+        const countered = new Set(result.withheld.map((w) => w.counter));
+        for (const field of result.share.filter((f) => !countered.has(f))) {
           shareRow.append(el("span", "share-chip", `✓ ${fieldLabel(field)}`));
         }
         hero.append(shareRow);
@@ -224,8 +232,9 @@ function renderToggles(result) {
   if (result.verdict === "BLOCK" || !result.share.length) return;
   const toggleBox = el("fieldset", "toggles");
   toggleBox.append(el("legend", null, "3. Choose what to share — the receipt updates as you toggle"));
+  const counterOf = new Map(result.withheld.filter((w) => w.counter).map((w) => [w.counter, w]));
   for (const field of result.share) {
-    const withheldEntry = result.withheld.find((w) => w.counter === field);
+    const withheldEntry = counterOf.get(field);
     const label = el("label", "toggle");
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -233,9 +242,10 @@ function renderToggles(result) {
     box.addEventListener("change", () => {
       state.shareChoices[field] = box.checked;
       resetProceed(); // share list changed: proceed must be re-consented
-      renderReceipt(result);
-      renderOfferSlip(result);
-      renderProceed(result);
+      const lists = currentShareLists(result); // computed once, shared by all three re-renders
+      renderReceipt(result, lists);
+      renderOfferSlip(result, lists);
+      renderProceed(result, lists);
     });
     label.append(box, el("span", null, withheldEntry
       ? `Share ${fieldLabel(field)} instead of ${fieldLabel(withheldEntry.field)} (exact value withheld)`
@@ -247,9 +257,13 @@ function renderToggles(result) {
 
 function renderFindings(result) {
   const details = el("details", "findings");
-  const count = (status) => result.findings.filter((f) => f.status === status).length;
+  let failed = 0, warnings = 0;
+  for (const f of result.findings) {
+    if (f.status === "fail") failed++;
+    else if (f.status === "warn") warnings++;
+  }
   details.append(el("summary", null,
-    `Deterministic findings (${result.findings.length} checks, ${count("fail")} failed, ${count("warn")} warnings)`));
+    `Deterministic findings (${result.findings.length} checks, ${failed} failed, ${warnings} warnings)`));
   const list = el("ul", null);
   for (const findingItem of result.findings) {
     const item = el("li", `finding-${findingItem.status}`);
@@ -263,10 +277,10 @@ function renderFindings(result) {
   verdictBox.append(details);
 }
 
-function renderReceipt(result) {
+function renderReceipt(result, lists = currentShareLists(result)) {
   const receiptBox = $("receipt");
   if (!receiptBox) return;
-  const { share, withheld } = currentShareLists(result);
+  const { share, withheld } = lists;
   const receiptHead = el("div", "receipt-head");
   receiptHead.append(el("h4", null, "Withheld-fields receipt"),
     el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO DATA SENT ✓" : "◐ WITHHELD ✓"));
@@ -292,7 +306,7 @@ function renderReceipt(result) {
     el("p", "note", result.receipt.toctou));
 }
 
-function renderProceed(result) {
+function renderProceed(result, lists = null) {
   const proceedBox = $("proceed-box");
   if (!proceedBox) return;
   proceedBox.replaceChildren();
@@ -302,7 +316,7 @@ function renderProceed(result) {
     return;
   }
   if (state.binding?.proceedConsent && state.binding.resultId === result.id) {
-    const { share } = currentShareLists(result);
+    const { share } = lists || currentShareLists(result);
     proceedBox.append(el("p", null,
       `Peer released to the pilot for one bounded, read-only exchange. Share list: ${shareListText(share)}. ` +
       "Now ask in the chat below, for example: “Call the peer once and ask what it offers.” The runtime will still show its own contact consent card."));
@@ -314,7 +328,7 @@ function renderProceed(result) {
   const bar = el("div", "proceed-bar");
   bar.append(
     button("Proceed — with reduced answers only…", "proceed-button", () => {
-      const { share, withheld } = currentShareLists(result);
+      const { share, withheld } = lists || currentShareLists(result);
       proceedText.textContent =
         `Release ${result.label} to the pilot agent for one short, read-only question? ` +
         `Share list: ${shareListText(share)}. ` +
@@ -515,19 +529,26 @@ function renderPersona(result) {
 }
 
 // --- Offer slip -----------------------------------------------------------------------
-function currentOffer(result) {
-  const { share } = currentShareLists(result);
-  return buildOffer(result, {
+// Cache the built offer per result+share-list so re-renders and the partner
+// handoff reuse it instead of rebuilding (buildOffer walks every ask).
+let offerCache = { key: null, offer: null };
+function currentOffer(result, lists = null) {
+  const { share } = lists || currentShareLists(result);
+  const key = `${result.id}|${share.join(",")}`;
+  if (offerCache.key === key) return offerCache.offer;
+  const offer = buildOffer(result, {
     share,
     values: result.sample === "good-peer" ? MAYA_SYNTHETIC_VALUES : undefined,
   });
+  offerCache = { key, offer };
+  return offer;
 }
-function renderOfferSlip(result) {
+function renderOfferSlip(result, lists = null) {
   const box = $("offer-slip");
   if (!box) return;
   box.replaceChildren();
   if (result.verdict === "BLOCK") return;
-  const offer = currentOffer(result);
+  const offer = currentOffer(result, lists);
   box.append(el("h4", null, "Offer slip — peercheck-offer/v0.1 (draft proposal)"));
   box.append(table("receipt offer-table", [
     [el("th", null, "Asked"), el("th", null, "Offered instead")],
@@ -537,8 +558,14 @@ function renderOfferSlip(result) {
       el("td", null, "Withheld — never sent (this rehearsal)")]),
   ]));
   const details = el("details", "offer-json");
-  details.append(el("summary", null, "Machine-readable offer object (JSON)"),
-    el("pre", "mono", JSON.stringify(offer, null, 2)));
+  details.append(el("summary", null, "Machine-readable offer object (JSON)"));
+  // Serialise lazily on first open: toggles re-render the slip often, and
+  // pretty-printing the offer each time is wasted work until asked for.
+  details.addEventListener("toggle", () => {
+    if (details.open && !details.querySelector("pre")) {
+      details.append(el("pre", "mono", JSON.stringify(offer, null, 2)));
+    }
+  });
   box.append(details);
   if (result.sample === "good-peer") {
     box.append(button("Send this offer slip to our labelled synthetic partner site", "secondary",
@@ -552,7 +579,12 @@ function renderOfferSlip(result) {
 // --- Synthetic partner handoff (fragment, synthetic values only) ----------------------
 function openPartnerDialog(result) {
   const offer = currentOffer(result);
-  const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(offer))))
+  const bytes = new TextEncoder().encode(JSON.stringify(offer));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const encoded = btoa(binary)
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   pendingPartnerUrl = `${PARTNER_ORIGIN}/#offer=${encoded}`;
   $("partner-text").textContent =

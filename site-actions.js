@@ -57,7 +57,7 @@ export async function checkPeerAction(args = {}, options = {}) {
       };
     }
     const run = await runUrlCheck(args.url, {
-      ...options, pageOrigin,
+      ...options, pageOrigin, classified,
       consent: { origin: classified.origin, allowed: true },
     });
     if (!run.ok) return { ok: false, contacted: false, reason: run.reason, origin: classified.origin };
