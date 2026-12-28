@@ -78,7 +78,7 @@ function render(result) {
     el("span", "verdict-checkpoint", "CHECKPOINT"),
   );
   hero.append(heading);
-  hero.append(el("p", "verdict-peer", `${result.label}${result.synthetic ? " (synthetic sample)" : ""}`));
+  hero.append(el("p", "verdict-peer", result.label));
   hero.append(el("p", "verdict-explanation", result.explanation));
   const ring = el("div", "airlock-ring");
   ring.setAttribute("aria-hidden", "true");

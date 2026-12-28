@@ -14,7 +14,7 @@
 *,*::before,*::after{box-sizing:border-box}
 html{min-width:320px;background:var(--bg);scroll-behavior:smooth}
 body{min-width:320px;min-height:100vh;margin:0;overflow-x:hidden;color:var(--ink);
-  font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.55;
+  font-family:Inter,system-ui,-apple-system,"Segoe UI","Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;font-size:16px;line-height:1.55;
   background:
     radial-gradient(720px 420px at 85% -80px,rgb(53 214 242/.14),transparent 65%),
     radial-gradient(640px 420px at -10% 32%,rgb(242 169 59/.07),transparent 60%),
@@ -141,7 +141,7 @@ table.receipt th{width:34%;color:var(--muted);font-size:.88rem;letter-spacing:.0
 #assistant-status{color:var(--cyan);font-weight:700}
 #agent-app{margin-top:18px;border:1px solid var(--cyan);border-radius:var(--radius);padding:12px;background:var(--panel);
   --ns-bg:#0B141B;--ns-fg:#EAF6F8;--ns-panelbg:#101E28;--ns-border:#23404F;--ns-muted:#A8C0C8;
-  --ns-primary:#0E7C96;--ns-accent:#35D6F2;--ns-header-fg:#EAF6F8}
+  --ns-primary:#0E7C96;--ns-accent:#35D6F2;--ns-header-fg:#EAF6F8;--ns-msgbg:#132633;--ns-user-bg:#0E7C96;--ns-user-fg:#fff}
 .assistant-panels{display:grid;gap:12px}
 #how ol{display:grid;gap:12px;padding-inline-start:1.4rem;color:var(--muted);margin-top:16px}
 #how li::marker{color:var(--cyan);font-weight:900}
@@ -184,3 +184,6 @@ dialog h2{margin-bottom:12px} dialog p{color:var(--muted)}
   .airlock-ring{box-shadow:none;border-color:#000}
   section{break-inside:avoid}
 }
+
+#agent-app .ns-input,#agent-app input,#agent-app textarea,#agent-app select{background:#071017;color:var(--ink);border-color:var(--line)}
+#agent-app .ns-anode,#agent-app .ns-widget{background:var(--panel-2);color:var(--ink)}
