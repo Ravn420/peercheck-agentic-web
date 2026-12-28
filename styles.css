@@ -216,3 +216,162 @@ dialog h2{margin-bottom:12px} dialog p{color:var(--muted)}
 .skip-link:focus{left:0}
 @media (forced-colors:active){:focus-visible{outline:3px solid Highlight;box-shadow:none}
   .verdict-hero,.sample,.persona{border:1px solid CanvasText}}
+
+/* ===== Polish pass: hierarchy, rhythm, states (Airlock identity kept) =====
+   Palette unchanged — every text colour already AAA on bg/panel/panel-2
+   (muted 8.9–10.5:1, cyan/amber/block/allow 7.3–11.5:1, on-cyan 9.5:1);
+   --line-strong boundaries 3.6–4.3:1. No blur, no webfont, no animation
+   system; transitions are transform/border/shadow only and the existing
+   reduced-motion block neutralises them. */
+:root{
+  --radius-sm:12px; --radius-lg:28px;
+  --shadow-card:0 24px 60px rgb(0 0 0/.45),inset 0 1px 0 rgb(255 255 255/.05);
+  --shadow-raise:0 10px 28px rgb(0 0 0/.4),inset 0 1px 0 rgb(255 255 255/.05);
+  --ease:cubic-bezier(.2,.7,.3,1);
+}
+body{letter-spacing:.002em;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+h3{font-size:clamp(1.2rem,3.5vw,1.5rem);font-weight:850;letter-spacing:-.015em}
+h4{letter-spacing:-.01em}
+p{line-height:1.62}
+.eyebrow{display:flex;align-items:center;gap:10px}
+.eyebrow::after{content:"";height:1px;flex:0 1 56px;background:linear-gradient(90deg,var(--cyan),transparent)}
+.verdict-unreadable .eyebrow::after{background:linear-gradient(90deg,var(--muted),transparent)}
+
+/* Header / nav */
+header{padding-block:18px}
+.brand{letter-spacing:-.02em}
+.brand-mark{box-shadow:0 0 24px rgb(var(--cyan-rgb)/.45),inset 0 0 0 2px rgb(255 255 255/.25),inset 0 -8px 14px rgb(0 0 0/.18)}
+.sealed-pill{display:inline-flex;align-items:center;gap:8px}
+.sealed-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+nav{gap:6px}
+nav a{padding-inline:12px;border-radius:10px;color:var(--muted);transition:color .15s var(--ease),background-color .15s var(--ease)}
+nav a:hover{color:var(--ink);background:rgb(var(--cyan-rgb)/.08);text-decoration:underline;text-underline-offset:.3em}
+a:hover{text-decoration-thickness:2px}
+
+/* Cards and steps */
+#rehearse,.assistant,#how{box-shadow:var(--shadow-card)}
+.steps li{position:relative;overflow:hidden;padding:18px;box-shadow:inset 0 1px 0 rgb(255 255 255/.04);line-height:1.6}
+.steps li::before{content:"";position:absolute;inset:0 auto auto 0;width:100%;height:3px;
+  background:linear-gradient(90deg,var(--cyan),rgb(var(--cyan-rgb)/0))}
+.steps strong{margin-bottom:6px}
+.note{box-shadow:inset 0 1px 0 rgb(255 255 255/.04);line-height:1.6}
+
+/* Buttons, inputs, samples, toggles — full state set */
+button{letter-spacing:.01em;box-shadow:0 8px 22px rgb(var(--cyan-rgb)/.22),inset 0 1px 0 rgb(255 255 255/.35);
+  transition:transform .15s var(--ease),box-shadow .15s var(--ease),border-color .15s var(--ease),background-color .15s var(--ease)}
+button:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgb(var(--cyan-rgb)/.3),inset 0 1px 0 rgb(255 255 255/.35)}
+button:active{transform:translateY(1px);box-shadow:0 4px 12px rgb(var(--cyan-rgb)/.2),inset 0 2px 6px rgb(0 0 0/.18)}
+button:disabled{transform:none;box-shadow:none;filter:saturate(.4)}
+button.secondary{box-shadow:inset 0 1px 0 rgb(255 255 255/.04)}
+button.secondary:hover{background:rgb(var(--cyan-rgb)/.1);box-shadow:var(--shadow-raise)}
+button.secondary:active{background:rgb(var(--cyan-rgb)/.16)}
+input[type="url"]{transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+input[type="url"]::placeholder{color:var(--muted);opacity:1}
+input[type="url"]:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgb(var(--cyan-rgb)/.25)}
+input[type="url"]:user-invalid{border-color:var(--block);box-shadow:0 0 0 3px rgb(var(--block-rgb)/.22)}
+.sample{transition:border-color .15s var(--ease),box-shadow .15s var(--ease),transform .15s var(--ease)}
+.sample:hover{transform:translateY(-1px);box-shadow:var(--shadow-raise)}
+.sample:active{transform:translateY(0)}
+.sample:focus-within{box-shadow:var(--focus)}
+.sample:has(input:checked) .sample-icon{background:rgb(var(--amber-rgb)/.2)}
+.sample:has(input:disabled){opacity:.55;cursor:not-allowed;transform:none}
+.sample input{width:24px;height:24px;flex:none}
+.sample-chevron{transition:transform .15s var(--ease),color .15s var(--ease)}
+.sample:hover .sample-chevron{transform:translateX(3px);color:var(--cyan)}
+.sample-text strong{letter-spacing:-.01em}
+.toggle{border-radius:var(--radius-sm);padding-inline:10px;
+  transition:background-color .15s var(--ease),box-shadow .15s var(--ease)}
+.toggle + .toggle{border-top:1px solid var(--line)}
+.toggle:hover{background:rgb(var(--cyan-rgb)/.06)}
+.toggle:focus-within{box-shadow:var(--focus)}
+.toggle:has(input:checked){background:rgb(var(--cyan-rgb)/.08)}
+.toggle input{width:26px;height:26px}
+.toggle:has(input:disabled){opacity:.55;cursor:not-allowed}
+
+/* Verdict hero, ring, tray, share row */
+.verdict-hero{gap:18px;box-shadow:var(--shadow-card)}
+.verdict-explanation{max-width:54ch;line-height:1.65}
+.verdict-peer{letter-spacing:.01em}
+.counts-line{font-variant-numeric:tabular-nums;line-height:1.35}
+.airlock-ring{box-shadow:0 0 0 14px rgb(var(--cyan-rgb)/.08),0 0 64px rgb(var(--cyan-rgb)/.55),inset 0 0 0 2px rgb(255 255 255/.12),inset 0 0 48px rgb(var(--cyan-rgb)/.35)}
+.ring-label{font-size:1.15rem}
+.vented-chip,.share-chip{line-height:1.35;overflow-wrap:anywhere}
+.sealed-heading{display:flex;align-items:center;gap:10px}
+.sealed-heading::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--amber),transparent)}
+.sealed-token{border-style:dashed;box-shadow:inset 0 1px 0 rgb(255 255 255/.04)}
+.sealed-token-text strong{letter-spacing:-.01em}
+.share-instead{box-shadow:inset 0 1px 0 rgb(255 255 255/.04)}
+.blocked-note{line-height:1.6}
+
+/* Receipt, offer slip, findings */
+#receipt,.findings,.toggles,.tour{box-shadow:inset 0 1px 0 rgb(255 255 255/.04)}
+.receipt-head{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.receipt-stamp{background:rgb(var(--cyan-rgb)/.08)}
+table.receipt th{text-transform:uppercase;font-size:.78rem;letter-spacing:.1em}
+table.receipt tbody tr{transition:background-color .15s var(--ease)}
+table.receipt tbody tr:hover{background:rgb(var(--cyan-rgb)/.05)}
+.offer-table td:first-child{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--amber);text-decoration-thickness:2px}
+.offer-table td:last-child{font-weight:700}
+.offer-json summary,.findings summary,.byok-help summary{border-radius:var(--radius-sm);padding-inline:8px}
+.offer-json summary:hover,.findings summary:hover,.byok-help summary:hover{color:var(--cyan)}
+.findings summary::marker,.byok-help summary::marker,.offer-json summary::marker{color:var(--cyan)}
+.findings li{line-height:1.6}
+.offer-json pre{line-height:1.55;tab-size:2}
+
+/* Tour demoted below the primary check action; persona accept stays hero */
+.tour button{background:rgb(var(--panel-2-rgb)/.85);color:var(--ink);border-color:var(--line-strong);box-shadow:none}
+.tour button:hover{border-color:var(--cyan);background:rgb(var(--cyan-rgb)/.1);box-shadow:var(--shadow-raise)}
+.persona{box-shadow:var(--shadow-raise)}
+.persona-outcome{line-height:1.6;min-height:1.6em}
+.purpose-list li{line-height:1.55}
+.purpose-list li::marker{color:var(--amber);font-weight:900}
+
+/* Proceed bar: equal weight kept, safe-area aware */
+.proceed-bar{border-color:var(--line-strong);bottom:max(12px,env(safe-area-inset-bottom));
+  box-shadow:0 24px 60px rgb(0 0 0/.55),inset 0 1px 0 rgb(255 255 255/.06)}
+.proceed-bar button{font-size:1.02rem}
+#check-status{font-variant-numeric:tabular-nums}
+dialog{box-shadow:0 32px 80px rgb(0 0 0/.7),inset 0 1px 0 rgb(255 255 255/.06)}
+dialog p{line-height:1.65}
+footer{line-height:1.65}
+
+/* Phone rhythm: keep 48px+ targets, equal Proceed/Decline side by side */
+@media (max-width:640px){
+  main{padding-block:24px}
+  section{margin-block:32px}
+  .intro{gap:14px}
+  .verdict-hero{gap:14px}
+  .airlock-ring{width:min(58vw,260px)}
+  .sealed-token,.share-instead,.toggles,.findings{padding:14px}
+  .proceed-bar{gap:10px;padding:10px}
+  .proceed-bar button{padding-inline:10px;font-size:.98rem}
+  table.receipt th,table.receipt td{padding:9px 6px}
+  dialog{padding:20px}
+}
+@media (max-width:420px){
+  header{gap:10px;padding-block:14px}
+  .brand{font-size:1.15rem}
+  .sample{gap:10px;padding:12px}
+  .sample-icon{width:42px;height:42px;border-radius:12px}
+  .sealed-token-icon{width:42px;height:42px}
+  .counts-line{font-size:1.02rem}
+  .tour ol{gap:8px}
+  .tour button{padding-inline:12px}
+}
+@media (max-width:360px){
+  .sample{grid-template-columns:auto auto 1fr}
+  .sample-chevron{display:none}
+  .proceed-bar button{font-size:.92rem}
+}
+
+/* Re-assert print / forced-colors after the polish layer */
+@media print{
+  .steps li,.note,#receipt,.findings,.toggles,.tour,.persona,.sealed-token,.share-instead{box-shadow:none}
+  .eyebrow::after,.sealed-heading::after,.steps li::before{display:none}
+  .offer-table td:first-child{color:#000}
+}
+@media (forced-colors:active){
+  .steps li::before,.eyebrow::after,.sealed-heading::after{display:none}
+  button,.sample,.toggle,.sealed-token,.share-instead,.proceed-bar{border:1px solid CanvasText;box-shadow:none}
+  .sealed-pill::before{background:CanvasText;box-shadow:none}
+}

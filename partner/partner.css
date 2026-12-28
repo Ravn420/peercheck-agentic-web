@@ -1,9 +1,57 @@
-:root{color-scheme:dark;--bg:#05090D;--panel:#0B141B;--line:#23404F;--ink:#EAF6F8;--muted:#A8C0C8;--cyan:#35D6F2;--amber:#F2A93B;--amber-rgb:242 169 59}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;line-height:1.55}
+/* PeerCheck synthetic partner — separate origin, self-contained.
+   Same Airlock palette/contrast as main site (text AAA: ink 16.8:1,
+   muted 9.8:1, cyan 10.7:1, amber 9.3:1 on panel). No blur/webfont. */
+:root{color-scheme:dark;--bg:#05090D;--panel:#0B141B;--panel-2:#101E28;--line:#23404F;
+  --line-strong:#4A7A8F;--ink:#EAF6F8;--muted:#A8C0C8;--cyan:#35D6F2;--amber:#F2A93B;
+  --amber-rgb:242 169 59;--cyan-rgb:53 214 242;--radius:18px;
+  --focus:0 0 0 2px var(--bg),0 0 0 5px var(--cyan)}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;background:
+    radial-gradient(640px 380px at 85% -80px,rgb(var(--cyan-rgb)/.12),transparent 65%),var(--bg);
+  color:var(--ink);line-height:1.6;letter-spacing:.002em;
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;
+  -webkit-font-smoothing:antialiased}
 main{width:min(100%,760px);margin-inline:auto;padding:clamp(20px,5vw,48px)}
-h1{font-size:clamp(2.4rem,9vw,4rem);margin:.1em 0}.eyebrow{color:var(--cyan);letter-spacing:.2em;font-weight:850;font-size:.78rem}
-.label{border:1px solid var(--amber);border-radius:14px;padding:14px 16px;background:rgb(var(--amber-rgb)/.07)}
-#offer{border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:20px;margin-block:24px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-.accept{font-size:1.25rem;font-weight:900;color:var(--cyan)}a{color:var(--cyan);min-height:48px;display:inline-flex;align-items:center}
+h1{font-size:clamp(2.4rem,9vw,4rem);line-height:1.05;letter-spacing:-.03em;margin:.1em 0;text-wrap:balance}
+h2{font-size:clamp(1.35rem,5vw,1.8rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}
+p{max-width:68ch;line-height:1.62}
+.eyebrow{display:flex;align-items:center;gap:10px;color:var(--cyan);letter-spacing:.2em;
+  font-weight:850;font-size:.78rem;text-transform:uppercase;margin:0 0 10px}
+.eyebrow::after{content:"";height:1px;flex:0 1 56px;background:linear-gradient(90deg,var(--cyan),transparent)}
+.label{border:1px solid var(--amber);border-inline-start:4px solid var(--amber);border-radius:14px;
+  padding:14px 16px;background:rgb(var(--amber-rgb)/.07);box-shadow:inset 0 1px 0 rgb(255 255 255/.04)}
+#offer{border:1px solid var(--line);border-radius:var(--radius);
+  background:linear-gradient(180deg,var(--panel-2),var(--panel));
+  padding:clamp(18px,4vw,28px);margin-block:24px;
+  box-shadow:0 24px 60px rgb(0 0 0/.45),inset 0 1px 0 rgb(255 255 255/.05)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{color:var(--muted);text-transform:uppercase;font-size:.78rem;letter-spacing:.1em}
+tbody tr{transition:background-color .15s ease}
+tbody tr:hover{background:rgb(var(--cyan-rgb)/.05)}
+.accept{font-size:1.25rem;font-weight:900;color:var(--cyan);letter-spacing:-.01em;line-height:1.4}
+a{color:var(--cyan);min-height:48px;display:inline-flex;align-items:center;padding-inline:6px;
+  border-radius:10px;text-underline-offset:.2em}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:none;box-shadow:var(--focus)}
 .tick{color:var(--cyan);font-weight:900}
+::selection{background:var(--cyan);color:#03222B}
+@media (max-width:520px){
+  main{padding:20px 16px}
+  th,td{padding:9px 6px}
+  #offer{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+}
+@media print{
+  body{background:#fff;color:#000}
+  #offer,.label{border-color:#000;background:#fff;box-shadow:none}
+  .eyebrow,.accept,.tick,a{color:#000}
+  .eyebrow::after{display:none}
+}
+@media (forced-colors:active){
+  :focus-visible{outline:3px solid Highlight;box-shadow:none}
+  #offer,.label{border:1px solid CanvasText;box-shadow:none}
+  .eyebrow::after{display:none}
+}

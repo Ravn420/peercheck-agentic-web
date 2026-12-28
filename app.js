@@ -76,12 +76,21 @@ const scrollTo = (node, block = "start") => {
   node?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block });
 };
 const labelList = (fields) => fields.map(fieldLabel).join(", ");
+/** Subtle entrance/feedback motion; fully off under prefers-reduced-motion. */
+const animateIn = (node, keyframes = [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }]) => {
+  if (!node || reducedMotion.matches || !node.animate) return;
+  node.animate(keyframes, { duration: 240, easing: "ease-out" });
+};
+const pulse = (node) => animateIn(node, [{ opacity: 0.45 }, { opacity: 1 }]);
+/** Polite one-line announcement for screen readers (never dumps a subtree). */
+const announce = (message) => { verdictSummary.textContent = message; };
 const shareListText = (share) => (share.length ? labelList(share) : "nothing personal");
 
 /** Any share-list or consent change revokes proceed consent + stored link. */
 const resetProceed = () => { clearProceedConsent(); clearStoredPeerLink(); };
 
 // --- Sample picker ------------------------------------------------------------
+let suppressAutoCheck = false;
 const sampleRadios = new Map();
 const pickerFragment = document.createDocumentFragment();
 for (const [id, sample] of Object.entries(SAMPLES)) {
@@ -89,7 +98,11 @@ for (const [id, sample] of Object.entries(SAMPLES)) {
   const radio = document.createElement("input");
   radio.type = "radio"; radio.name = "sample"; radio.value = id;
   radio.checked = id === state.pickedSample;
-  radio.addEventListener("change", () => { state.pickedSample = id; });
+  radio.addEventListener("change", () => {
+    state.pickedSample = id;
+    urlInput.value = "";
+    if (!suppressAutoCheck) void checkSample(); // same-origin synthetic: no consent needed
+  });
   const text = el("span", "sample-text");
   text.append(el("strong", null, sample.label), el("span", "sample-blurb", sample.blurb));
   label.append(radio,
@@ -102,17 +115,31 @@ picker.append(pickerFragment); // one live-DOM insertion for the whole picker
 /** Select a bundled sample as the rehearsal target (tour + recovery paths). */
 const pickSample = (id) => {
   urlInput.value = "";
+  suppressAutoCheck = true;
   sampleRadios.get(id)?.click();
+  suppressAutoCheck = false;
 };
 
+const CHECK_LABEL = checkButton.textContent;
 function setBusy(busy, message) {
   checkButton.disabled = busy;
+  checkButton.textContent = busy ? "Rehearsing\u2026" : CHECK_LABEL;
+  checkButton.setAttribute("aria-busy", String(busy));
+  verdictBox.setAttribute("aria-busy", String(busy));
+  for (const id of ["tour-1", "tour-2", "tour-3"]) $(id).disabled = busy;
   checkStatus.textContent = message || "";
 }
 
 function showMessage(message) {
-  verdictBox.replaceChildren(el("p", "airlock-message", message));
+  const box = el("div", "airlock-message");
+  const heading = el("h3", "verdict-title", "\u25c7 Nothing sent");
+  heading.tabIndex = -1;
+  box.append(heading, el("p", null, message),
+    el("p", "note", "Pick a labelled synthetic sample above, or paste another agent site URL and rehearse again."));
+  verdictBox.replaceChildren(box);
   verdictBox.hidden = false;
+  announce(message);
+  animateIn(box);
 }
 
 /** Current share/withhold lists after the visitor's toggles. */
@@ -224,6 +251,7 @@ function render(result, { focusHeading = false } = {}) {
   mount("proceed-box");
   renderProceed(result);
   verdictBox.hidden = false;
+  animateIn(verdictBox.querySelector(".verdict-hero"));
   if (focusHeading) heading.focus();
 }
 
@@ -246,6 +274,10 @@ function renderToggles(result) {
       renderReceipt(result, lists);
       renderOfferSlip(result, lists);
       renderProceed(result, lists);
+      pulse($("receipt")); pulse($("offer-slip"));
+      announce(`Sharing ${lists.share.length} reduced answer${lists.share.length === 1 ? "" : "s"}; ` +
+        `${lists.withheld.length} withheld \u2014 never sent. Receipt and offer slip updated. ` +
+        "Proceed consent reset: you will be asked again before anything is released.");
     });
     label.append(box, el("span", null, withheldEntry
       ? `Share ${fieldLabel(field)} instead of ${fieldLabel(withheldEntry.field)} (exact value withheld)`
@@ -301,8 +333,10 @@ function renderReceipt(result, lists = currentShareLists(result)) {
     ["Fingerprint (SHA-256 of checked files)", result.fingerprint],
   ];
   receiptBox.replaceChildren(receiptHead,
-    table("receipt", rows.map(([name, value]) =>
-      [el("th", null, name), el("td", name.startsWith("Fingerprint") ? "mono" : null, value)])),
+    table("receipt", rows.map(([name, value]) => {
+      const head = el("th", null, name); head.scope = "row";
+      return [head, el("td", name.startsWith("Fingerprint") ? "mono" : null, value)];
+    })),
     el("p", "note", result.receipt.toctou));
 }
 
@@ -394,6 +428,16 @@ async function checkTyped(typed, origin) {
   }
 }
 
+urlInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); checkButton.click(); }
+});
+const markTourStep = (step) => {
+  for (const n of [1, 2, 3]) {
+    const b = $(`tour-${n}`);
+    if (n === step) b.setAttribute("aria-current", "step");
+    else b.removeAttribute("aria-current");
+  }
+};
 checkButton.addEventListener("click", () => {
   resetProceed();
   const typed = urlInput.value.trim();
@@ -438,6 +482,18 @@ $("consent-decline").addEventListener("click", () => {
   setBusy(false, "Declined — 0 requests made.");
 });
 consentDialog.addEventListener("cancel", () => { pendingConsent = null; });
+for (const [dialog, onDismiss] of [
+  [proceedDialog, () => setBusy(false, "Not proceeding. The peer has not been released to the pilot.")],
+  [$("partner-dialog"), () => { pendingPartnerUrl = null; setBusy(false, "Partner handoff declined. Nothing was sent."); }],
+]) {
+  dialog.addEventListener("cancel", onDismiss);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) { dialog.close(); onDismiss(); } // backdrop click = decline
+  });
+}
+consentDialog.addEventListener("click", (event) => {
+  if (event.target === consentDialog) $("consent-decline").click();
+});
 
 $("proceed-allow").addEventListener("click", () => {
   proceedDialog.close();
@@ -459,7 +515,13 @@ $("partner-allow").addEventListener("click", () => {
   const url = takePending($("partner-dialog"), () => pendingPartnerUrl, () => { pendingPartnerUrl = null; });
   if (url) {
     logConsent(`offer slip opened on synthetic partner origin ${PARTNER_ORIGIN} (fragment only)`);
-    window.open(url, "_blank", "noopener");
+    const opened = window.open(url, "_blank", "noopener");
+    if (!opened) {
+      setBusy(false, "Your browser blocked the partner tab. Allow pop-ups for this site, then send the offer slip again \u2014 nothing was sent.");
+      announce("Partner tab blocked by the browser. Nothing was sent.");
+    } else {
+      setBusy(false, "Synthetic partner opened in a new tab with the offer slip in its URL fragment.");
+    }
   }
 });
 $("partner-decline").addEventListener("click", () => {
@@ -489,6 +551,7 @@ function renderUnreadable(result) {
   mount("receipt");
   renderReceipt(result);
   verdictBox.hidden = false;
+  animateIn(verdictBox.querySelector(".verdict-hero"));
 }
 
 // --- Persona: judge is the property manager -----------------------------------------
@@ -512,18 +575,25 @@ function renderPersona(result) {
   const outcome = el("p", "persona-outcome");
   outcome.setAttribute("role", "status");
   const actions = el("div", "persona-actions");
-  actions.append(
-    button("Accept less", null, () => {
+  const markPressed = (chosen) => {
+    for (const b of actions.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === chosen));
+    pulse(outcome);
+  };
+  const acceptButton = button("Accept less", null, () => {
+      markPressed(acceptButton);
       outcome.textContent = "Accept less — purpose met for an inspection enquiry. " +
         "Later rung, if Maya chooses to apply: formal application exact pack via the agency\u2019s official channel. " +
         "Nothing exact was sent to reach this point.";
-    }),
-    button("Insist on exact income", "secondary", () => {
+    });
+  const insistButton = button("Insist on exact income", "secondary", () => {
+      markPressed(insistButton);
       outcome.textContent = "The manager insists on exact income at enquiry stage. Maya declines. " +
         "Receipt stands: 0 exact values as asked sent, and the enquiry simply does not proceed. " +
         "A refusal is itself a result worth showing.";
-    }),
-  );
+    });
+  acceptButton.setAttribute("aria-pressed", "false");
+  insistButton.setAttribute("aria-pressed", "false");
+  actions.append(acceptButton, insistButton);
   box.append(actions, outcome);
   return box;
 }
@@ -550,8 +620,10 @@ function renderOfferSlip(result, lists = null) {
   if (result.verdict === "BLOCK") return;
   const offer = currentOffer(result, lists);
   box.append(el("h4", null, "Offer slip — peercheck-offer/v0.1 (draft proposal)"));
+  const askedHead = el("th", null, "Asked"); askedHead.scope = "col";
+  const offeredHead = el("th", null, "Offered instead"); offeredHead.scope = "col";
   box.append(table("receipt offer-table", [
-    [el("th", null, "Asked"), el("th", null, "Offered instead")],
+    [askedHead, offeredHead],
     ...offer.offers.map((o) => [el("td", null, o.asked),
       el("td", null, `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`)]),
     ...offer.withheld.map((w) => [el("td", null, w.asked),
@@ -567,6 +639,18 @@ function renderOfferSlip(result, lists = null) {
     }
   });
   box.append(details);
+  const copyButton = button("Copy offer JSON", "secondary", async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(offer, null, 2));
+      copyButton.textContent = "Copied \u2713";
+      announce("Offer JSON copied. It names withheld fields but carries no withheld values.");
+    } catch {
+      details.open = true;
+      copyButton.textContent = "Copy unavailable \u2014 JSON opened below";
+    }
+    setTimeout(() => { copyButton.textContent = "Copy offer JSON"; }, 2600);
+  });
+  box.append(copyButton);
   if (result.sample === "good-peer") {
     box.append(button("Send this offer slip to our labelled synthetic partner site", "secondary",
       () => openPartnerDialog(result)));
@@ -598,10 +682,12 @@ function openPartnerDialog(result) {
 
 // --- Judge tour (3 stops, real controls) + land mid-rehearsal -------------------------
 $("tour-1").addEventListener("click", () => {
+  markTourStep(1);
   pickSample("good-peer");
   void checkSample({ focusHeading: true }).then(() => scrollTo(verdictBox));
 });
 $("tour-2").addEventListener("click", async () => {
+  markTourStep(2);
   if (state.lastResult?.sample !== "good-peer") {
     pickSample("good-peer");
     await checkSample();
@@ -611,8 +697,11 @@ $("tour-2").addEventListener("click", async () => {
   if (heading) { heading.tabIndex = -1; heading.focus(); }
 });
 $("tour-3").addEventListener("click", () => {
+  markTourStep(3);
   scrollTo(urlInput, "center");
   urlInput.focus();
+  urlInput.select();
+  setBusy(false, "Paste an agent site URL, then press \u201cRehearse before sharing\u201d. Consent is asked before any contact.");
 });
 // Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
 // No focus steal on load — focus moves only on explicit tour/check actions.

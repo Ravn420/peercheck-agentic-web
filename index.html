@@ -55,7 +55,7 @@
         </fieldset>
         <div class="field">
           <label for="peer-url">Or rehearse your own site — paste an agent site URL</label>
-          <input id="peer-url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="off"
+          <input id="peer-url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" autocapitalize="off" spellcheck="false" enterkeyhint="go"
                  aria-describedby="peer-url-help">
           <p id="peer-url-help" class="note">PeerCheck asks consent before contacting it, then fetches only its
              agent-manifest.json (the file that declares its agents) and network file. If that site cannot be read
@@ -63,9 +63,9 @@
              and nothing was sent. Leave this empty to rehearse the sample above.</p>
         </div>
         <button id="check-button" type="button">2. Rehearse before sharing</button>
-        <p id="check-status" role="status"></p>
+        <p id="check-status" role="status" aria-live="polite"></p>
         <p id="verdict-summary" class="sr-only" aria-live="polite"></p>
-        <div id="verdict" hidden></div>
+        <div id="verdict" hidden aria-label="Rehearsal result"></div>
       </section>
 
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
@@ -136,8 +136,9 @@
       <p id="consent-text"></p>
       <div class="dialog-actions">
         <button id="consent-allow" type="button">Allow rehearsal</button>
-        <button id="consent-decline" type="button" class="secondary">Decline — 0 requests</button>
+        <button id="consent-decline" type="button" class="secondary" autofocus>Decline — 0 requests</button>
       </div>
+      <p class="note">Esc or clicking outside closes this — same as declining. Nothing is sent.</p>
     </dialog>
 
     <dialog id="proceed-dialog" aria-labelledby="proceed-heading" aria-describedby="proceed-text">
@@ -146,8 +147,9 @@
       <p id="proceed-text"></p>
       <div class="dialog-actions">
         <button id="proceed-allow" type="button">Proceed — release peer to pilot</button>
-        <button id="proceed-decline" type="button" class="secondary">Not now</button>
+        <button id="proceed-decline" type="button" class="secondary" autofocus>Not now</button>
       </div>
+      <p class="note">Esc or clicking outside closes this — same as declining. Nothing is sent.</p>
     </dialog>
 
     <dialog id="partner-dialog" aria-labelledby="partner-heading" aria-describedby="partner-text">
@@ -156,8 +158,9 @@
       <p id="partner-text"></p>
       <div class="dialog-actions">
         <button id="partner-allow" type="button">Open synthetic partner site</button>
-        <button id="partner-decline" type="button" class="secondary">Not now</button>
+        <button id="partner-decline" type="button" class="secondary" autofocus>Not now</button>
       </div>
+      <p class="note">Esc or clicking outside closes this — same as declining. Nothing is sent.</p>
     </dialog>
     <noscript><p>PeerCheck's rehearsal and assistant need JavaScript. The agent files are at agent-manifest.json.</p></noscript>
   </body>

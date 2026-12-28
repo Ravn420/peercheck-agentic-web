@@ -116,43 +116,68 @@ function render() {
   const check = validatePartnerOffer(offer);
   box.replaceChildren();
   if (!check.ok) {
-    box.append(el("h2", "Invalid or expired offer slip"));
-    box.append(el("p", `This synthetic partner did not accept the slip: ${check.errors.map((e) => `${e.code} (${e.message})`).join("; ")}. ` +
-      "A partner that accepts anything would prove nothing. Re-run the Maya rehearsal on PeerCheck for a fresh slip."));
+    const expired = check.errors.some((e) => e.code === "E_EXPIRED");
+    box.append(el("p", "⬣ SLIP REJECTED", "eyebrow"));
+    box.append(el("h2", expired ? "This offer slip has expired" : "Invalid offer slip — not accepted"));
+    box.append(el("p", expired
+      ? "Offer slips are short-lived on purpose, so a stale counter-offer cannot be replayed. " +
+        "Nothing was received or accepted here. Re-run the Maya rehearsal on PeerCheck for a fresh slip."
+      : "This slip failed validation, so this synthetic partner did not accept it. " +
+        "A partner that accepts anything — including a forged or tampered slip — would prove nothing. " +
+        "Nothing was received or accepted here."));
+    const reasons = el("ul");
+    for (const e of check.errors) reasons.append(el("li", `${e.code} — ${e.message}`));
+    box.append(reasons);
+    box.append(el("p", "Next step: re-run the Maya rehearsal on PeerCheck and consent to a fresh handoff."));
     return;
   }
+  box.append(el("p", "◐ ALLOW-LESS · SLIP VALIDATED", "eyebrow"));
   box.append(el("h2", "Offer slip received — exactly this, nothing exact"));
+  box.append(el("p",
+    `${offer.counts.asked} asked · ${offer.counts.reduced} reduced answers sent · ` +
+    `${offer.counts.withheld} withheld · 0 exact values as asked sent.`,
+    "accept"));
   const table = el("table");
-  const head = el("tr"); head.append(el("th", "Asked"), el("th", "Received instead")); table.append(head);
+  table.append(el("caption", "What was asked, and what this partner actually received instead"));
+  const head = el("tr");
+  for (const label of ["Asked", "Received instead"]) {
+    const th = el("th", label); th.scope = "col"; head.append(th);
+  }
+  table.append(head);
   const addRow = (asked, received) => {
     const row = el("tr");
     row.append(el("td", asked), el("td", received));
     table.append(row);
   };
   for (const o of offer.offers) {
-    addRow(o.asked, `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`);
+    addRow(o.asked, `◐ ${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`);
   }
-  for (const w of offer.withheld) addRow(w.asked, "Withheld — not received");
+  for (const w of offer.withheld) addRow(w.asked, "⬣ Withheld — not received");
   box.append(table);
   box.append(el("h3", "Purpose checklist — inspection enquiry stage"));
   const list = el("ul");
   const offeredFields = new Set(offer.offers.map((o) => o.offered));
   for (const [field, purpose, via] of PURPOSE_CHECKS) {
-    list.append(el("li", `${offeredFields.has(field) ? "✓" : "✗"} ${purpose} — ${via}`));
+    const item = el("li");
+    const mark = el("span", offeredFields.has(field) ? "✓ " : "✗ ", "tick");
+    mark.setAttribute("aria-hidden", "true");
+    item.append(mark, document.createTextNode(
+      `${purpose} — ${via}${offeredFields.has(field) ? "" : " (not in this slip)"}`));
+    list.append(item);
   }
   box.append(list);
   box.append(el("p",
     "Accept less — purpose met. Application proceeds to inspection enquiry. " +
     "Exact details only at formal application, via the agency's official channel, if Maya chooses to apply.",
     "accept"));
-  const received = offer.offers.map((o) => o.offered).join(", ");
-  box.append(el("p", `Received fields: ${received}. Absent, asserted partner-side: ` +
-    offer.withheld.map((w) => w.field).join(", ") +
-    " — canaries SYNTHETIC_EXACT_DOB and SYNTHETIC_EXACT_STREET are absent from this payload. " +
-    "Synthetic-only, self-authored partner; acceptance is self-graded."));
+  box.append(el("h3", "Received vs absent, asserted partner-side"));
+  const witness = el("ul");
+  witness.append(el("li", `Received fields: ${offer.offers.map((o) => o.offered).join(", ") || "none"}.`));
+  witness.append(el("li", `Absent: ${offer.withheld.map((w) => w.field).join(", ") || "none withheld"} — ` +
+    "canaries SYNTHETIC_EXACT_DOB and SYNTHETIC_EXACT_STREET are absent from this payload."));
+  box.append(witness);
   box.append(el("p",
-    `${offer.counts.asked} asked · ${offer.counts.reduced} reduced answers sent · ` +
-    `${offer.counts.withheld} withheld · 0 exact values as asked sent. ` +
+    "Synthetic-only, self-authored partner; acceptance is self-graded. " +
     "Synthetic, unauthenticated demo handoff; reduced is not anonymous."));
 }
 if (typeof document !== "undefined") render();
