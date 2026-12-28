@@ -7,7 +7,7 @@
   color-scheme:dark;
   --bg:#05090D; --panel:#0B141B; --panel-2:#101E28; --line:#23404F;
   --ink:#EAF6F8; --muted:#A8C0C8; --cyan:#35D6F2; --amber:#F2A93B;
-  --block:#FF8A5C; --allow:#56B4E9; --cyan-deep:#0E7C96;
+  --block:#FF8A5C; --allow:#56B4E9; --cyan-deep:#0E7C96; --line-strong:#4A7A8F;
   --radius:18px; --radius-bar:24px; --max:1120px;
   --focus:0 0 0 2px var(--bg),0 0 0 5px var(--cyan);
 }
@@ -210,3 +210,16 @@ dialog h2{margin-bottom:12px} dialog p{color:var(--muted)}
 .mono{font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
 @media (max-width:560px){.persona-actions{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* R4-3: UNREADABLE identity, focus, boundary contrast */
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--panel-2);color:var(--ink);
+  padding:12px 18px;border:2px solid var(--cyan);border-radius:0 0 12px 0;z-index:10}
+.skip-link:focus{left:0}
+.verdict-unreadable{border:2px dashed var(--muted);background:var(--panel)}
+.verdict-unreadable .verdict-word{color:var(--muted)}
+.verdict-unreadable .eyebrow{color:var(--muted)}
+.sample,.toggle,input[type="url"],button.secondary{border-color:var(--line-strong)}
+.proceed-bar{background:rgb(11 20 27/.96)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (forced-colors:active){:focus-visible{outline:3px solid Highlight;box-shadow:none}
+  .verdict-hero,.sample,.persona{border:1px solid CanvasText}}

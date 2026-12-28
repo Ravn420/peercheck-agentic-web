@@ -127,6 +127,10 @@ function render(result) {
     }
     hero.append(shareRow);
   }
+  const srSummary = el("p", "sr-only",
+    `${result.verdict}. ${result.verdict === "ALLOW-LESS" ? countsLine(result) + ". " : ""}Details below.`);
+  hero.prepend(srSummary);
+  heading.tabIndex = -1;
   verdictBox.append(hero);
 
   // --- negotiation toggles: the demo beat -----------------------------------
@@ -541,7 +545,7 @@ $("tour-2").addEventListener("click", async () => {
     await checkSample();
   }
   $("persona")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  $("persona")?.querySelector("button")?.focus();
+  const ph = $("persona")?.querySelector("h4"); if (ph) { ph.tabIndex = -1; ph.focus(); }
 });
 $("tour-3").addEventListener("click", () => {
   $("peer-url").scrollIntoView({ behavior: "smooth", block: "center" });

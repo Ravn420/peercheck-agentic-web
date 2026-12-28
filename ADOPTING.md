@@ -2,6 +2,9 @@
 
 Rehearse it. Share less. Not yes. Not no. Less.
 
+Not a verdict on a site. A counter-offer on an ask — over data granularity, for a stage, withheld named.
+PeerCheck does not decide that a peer is trusted in general; it decides what this peer may receive for this task.
+
 Builder shorthand: a 403 with a counter-offer. A least-data handoff:
 negotiate the smallest useful packet before work proceeds.
 
@@ -32,7 +35,7 @@ exposes `check_peer` / `explain_verdict` site actions with the same rules.
 ## Verify your copy
 
 ```sh
-node run-vectors.mjs   # 29 safety vectors: Maya 7/5/2/0, negation traps,
+node run-vectors.mjs   # 59 vectors: Maya 7/5/2/0, negation traps, 30 offer-protocol cases,
                        # homoglyph/zero-width elicitation, fail-closed unknowns
 ```
 
@@ -80,3 +83,15 @@ Exported as `FIELD_RULES` in the module: coarse (share as asked) → exact
 BLOCK). Escalation is a later rung, if you choose — never a silent upgrade.
 Reduced is not anonymous, and answers are self-declared unless your own
 flow verifies them.
+
+## Non-properties (v0.1 does NOT provide)
+
+No authentication (anyone can forge a slip), no confidentiality (reduced
+is not anonymous), no value truth (reduced values are self-declared), no
+retention/deletion/revocation, no peer-behaviour guarantee (heuristic
+scan; files can change after rehearsal), no adoption/standard status
+(draft proposal; acceptance is self-graded until an independent consumer
+exists). ALLOW slips may carry `offers: []`; on ALLOW only,
+`counts.asked` may exceed `reduced + withheld` by coarse asks. BLOCK
+slips carry `offers: []` and receivers reject BLOCK slips with offers.
+TTL: 30-minute default, receivers enforce `expires - issued_at <= 24h`.

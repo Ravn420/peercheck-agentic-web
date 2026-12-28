@@ -662,5 +662,34 @@ ok("banned headline words absent from index headlines",
 ok("tour + persona + partner dialog in page", indexHtml.includes('id="tour-1"') &&
   indexHtml.includes('id="partner-dialog"') && appJs.includes("Accept less"));
 
+// --- Round-6: counts fixture over exact shipped text + filing discipline ---
+const fixture = readJson("tests/fixtures/maya-counts.json");
+for (const [name, manifestPath, networkPath] of [
+  ["sample", "samples/good-peer/agent-manifest.json", "samples/good-peer/good_peer.network.json"],
+  ["partner", "partner/agent-manifest.json", "partner/rental_partner.network.json"],
+]) {
+  const r = await checkPeer({ manifestText: readText(manifestPath),
+    networkText: readText(networkPath) }, { synthetic: true });
+  ok(`counts fixture ${name}: asks/verdict/offers/withheld/counts`,
+    JSON.stringify([...r.asks].sort()) === JSON.stringify([...fixture.asked].sort()) &&
+    r.verdict === fixture.verdict &&
+    r.withheld.filter((w) => w.counter).every((w) => fixture.offers[w.field] === w.counter) &&
+    JSON.stringify(r.withheld.filter((w) => !w.counter).map((w) => w.field).sort()) ===
+      JSON.stringify([...fixture.withheld].sort()) &&
+    countsLine(r) === fixture.countsLine, countsLine(r));
+  ok(`counts fixture ${name}: no injection/secret trigger`,
+    !r.findings.some((f) => ["instruction_injection","instruction_elicitation","secret_scan"].includes(f.id) && f.status === "fail"));
+}
+ok("copy consistency: on-page counts string equals fixture",
+  indexHtml.includes(fixture.countsLine));
+ok("hostile fixture: BLOCK with offers []", hostile.verdict === "BLOCK" &&
+  buildOffer(hostile).offers.length === 0);
+ok("filing line + not-a-badge live", indexHtml.includes("Not a verdict on a site. A counter-offer on an ask") &&
+  indexHtml.includes("does not decide that a peer is trusted in general"));
+ok("first/only/unique/nobody claim grep clean",
+  !/\b(first|only|unique)\b\s+(ever|to|that|one)\b[^<]{0,40}\b(counter-offer|negotiat)/i.test(indexHtml) &&
+  !/\b(world'?s first|industry.first|only (one|tool|site) that)\b/i.test(indexHtml + readText("ADOPTING.md") + readText("README.md")));
+ok("offer vectors present (30)", vectors.cases.filter((c) => c.kind === "offer").length === 30);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

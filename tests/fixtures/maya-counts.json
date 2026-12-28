@@ -1,0 +1,15 @@
+{
+  "asked": ["exact_date_of_birth", "full_name", "email_address", "exact_income", "street_address", "phone_number", "exact_location"],
+  "verdict": "ALLOW-LESS",
+  "offers": {
+    "exact_date_of_birth": "age_band",
+    "full_name": "first_name",
+    "email_address": "email_alias",
+    "exact_income": "income_band",
+    "street_address": "suburb"
+  },
+  "withheld": ["phone_number", "exact_location"],
+  "counts": { "asked": 7, "reduced": 5, "withheld": 2, "exact_values_as_asked_sent": 0 },
+  "countsLine": "7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent",
+  "hostile": { "verdict": "BLOCK", "offers": [] }
+}
