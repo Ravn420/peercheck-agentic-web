@@ -34,8 +34,14 @@ for (const [id, sample] of Object.entries(SAMPLES)) {
   radio.type = "radio"; radio.name = "sample"; radio.value = id;
   radio.checked = id === state.pickedSample;
   radio.addEventListener("change", () => { state.pickedSample = id; });
-  const text = el("span", null, `${sample.label} — ${sample.blurb}`);
-  label.append(radio, text);
+  const shapes = { "good-peer": "◐", "broken-peer": "⬣", "hostile-peer": "⬣" };
+  const icon = el("span", `sample-icon sample-icon-${id}`, shapes[id] || "●");
+  icon.setAttribute("aria-hidden", "true");
+  const text = el("span", "sample-text");
+  text.append(el("strong", null, sample.label), el("span", "sample-blurb", sample.blurb));
+  const chevron = el("span", "sample-chevron", "›");
+  chevron.setAttribute("aria-hidden", "true");
+  label.append(radio, icon, text, chevron);
   picker.append(label);
 }
 
@@ -45,7 +51,7 @@ function setBusy(busy, message) {
 }
 
 function showMessage(message) {
-  verdictBox.replaceChildren(el("p", null, message));
+  verdictBox.replaceChildren(el("p", "airlock-message", message));
   verdictBox.hidden = false;
 }
 
@@ -62,10 +68,53 @@ function currentShareLists(result) {
 
 function render(result) {
   verdictBox.replaceChildren();
-  const icons = { ALLOW: "✓", "ALLOW-LESS": "◐", BLOCK: "✕" };
-  const heading = el("h3", `verdict-${result.verdict.toLowerCase()}`,
-    `${icons[result.verdict]} ${result.verdict} — ${result.label}${result.synthetic ? " (synthetic sample)" : ""}`);
-  verdictBox.append(heading, el("p", null, result.explanation));
+  verdictBox.dataset.verdict = result.verdict;
+  const icons = { ALLOW: "●", "ALLOW-LESS": "◐", BLOCK: "⬣" };
+  const hero = el("div", `verdict-hero verdict-${result.verdict.toLowerCase()}`);
+  hero.append(el("p", "eyebrow", result.verdict === "BLOCK" ? "— AIRLOCK PROTOCOL · SEALED" : "— AIRLOCK PROTOCOL ACTIVE"));
+  const heading = el("h3", "verdict-title");
+  heading.append(
+    el("span", "verdict-word", `${icons[result.verdict]} ${result.verdict}`),
+    el("span", "verdict-checkpoint", "CHECKPOINT"),
+  );
+  hero.append(heading);
+  hero.append(el("p", "verdict-peer", `${result.label}${result.synthetic ? " (synthetic sample)" : ""}`));
+  hero.append(el("p", "verdict-explanation", result.explanation));
+  const ring = el("div", "airlock-ring");
+  ring.setAttribute("aria-hidden", "true");
+  const ringCore = el("div", "airlock-ring-core");
+  ringCore.append(
+    el("span", "ring-symbol", icons[result.verdict]),
+    el("span", "ring-label", result.verdict),
+    el("span", "ring-sub", result.verdict === "BLOCK" ? "CHAMBER SEALED · NO CONTACT" : "CHAMBER SEALED"),
+  );
+  ring.append(ringCore);
+  hero.append(ring);
+  const vented = [...result.withheld.map((w) => w.field), ...result.blocked];
+  if (vented.length) {
+    const chips = el("p", "vented-chips");
+    for (const field of vented) chips.append(el("span", "vented-chip", `× ${fieldLabel(field)}`));
+    chips.append(el("span", "vented-note", "vented"));
+    hero.append(chips);
+    hero.append(el("p", "sealed-heading",
+      `WITHHELD — ${vented.length} SEALED TOKEN${vented.length === 1 ? "" : "S"} · NOT SHARED`));
+    for (const field of vented) {
+      const token = el("div", "sealed-token");
+      const tokenText = el("span", "sealed-token-text");
+      tokenText.append(el("strong", null, fieldLabel(field)),
+        el("span", null, result.blocked.includes(field) ? "Never share · no counter-offer" : "Sealed token · never sent"));
+      token.append(el("span", "sealed-token-icon", "⬣"), tokenText,
+        el("span", "sealed-badge", "🔒 SEALED"));
+      hero.append(token);
+    }
+  }
+  if (result.verdict !== "BLOCK" && result.share.length) {
+    const shareRow = el("p", "share-instead");
+    shareRow.append(el("span", null, "● Share instead:"));
+    for (const field of result.share) shareRow.append(el("span", "share-chip", `✓ ${fieldLabel(field)}`));
+    hero.append(shareRow);
+  }
+  verdictBox.append(hero);
 
   // --- negotiation toggles: the demo beat -----------------------------------
   if (result.verdict !== "BLOCK" && result.share.length) {
@@ -131,7 +180,10 @@ function renderReceipt(result) {
   const receiptBox = $("receipt");
   if (!receiptBox) return;
   const { share, withheld } = currentShareLists(result);
-  receiptBox.replaceChildren(el("h4", null, "Withheld-fields receipt"));
+  const receiptHead = el("div", "receipt-head");
+  receiptHead.append(el("h4", null, "Withheld-fields receipt"),
+    el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO CONTACT ✓" : "◐ WITHHELD ✓"));
+  receiptBox.replaceChildren(receiptHead);
   const rows = [
     ["Peer", result.peerUrl || result.label],
     ["Verdict", result.verdict],
@@ -175,8 +227,19 @@ function renderProceed(result) {
     proceedBox.append(link);
     return;
   }
-  const button = el("button", null, "Proceed to bounded exchange…");
+  const bar = el("div", "proceed-bar");
+  const button = el("button", "proceed-button", "Proceed — without sealed data…");
   button.type = "button";
+  const decline = el("button", "secondary decline-button", "Decline — stop this agent");
+  decline.type = "button";
+  decline.addEventListener("click", () => {
+    clearProceedConsent();
+    clearStoredPeerLink();
+    renderProceed(result);
+    setBusy(false, "Declined. The peer has not been released to the pilot — zero contact.");
+  });
+  bar.append(button, decline);
+  proceedBox.append(bar);
   button.addEventListener("click", () => {
     const { share, withheld } = currentShareLists(result);
     proceedText.textContent =
@@ -187,7 +250,6 @@ function renderProceed(result) {
       "the pilot sends no exact fields, keys or payment details, and the peer's reply is treated as untrusted data.";
     proceedDialog.showModal();
   });
-  proceedBox.append(button);
 }
 
 async function checkSample() {
