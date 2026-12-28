@@ -6,6 +6,8 @@
 import { checkPeer, SAMPLES } from "./checker.js";
 import { fetchPeerArtifacts, fetchSampleArtifacts, classifyTargetUrl } from "./peer-fetch.js";
 
+const failedRun = (reason, extra = {}) => ({ ok: false, reason, contacted: false, ...extra });
+
 /** Peer URL the runtime link slot expects: <base>/<network_name>. */
 export function peerLinkUrl(baseUrl, networkName) {
   if (!baseUrl || !networkName) return baseUrl || null;
@@ -18,9 +20,9 @@ export function peerLinkUrl(baseUrl, networkName) {
  */
 export async function runSampleCheck(sampleId, options = {}) {
   const sample = SAMPLES[sampleId];
-  if (!sample) return { ok: false, reason: `Unknown sample peer: ${sampleId}`, contacted: false };
+  if (!sample) return failedRun(`Unknown sample peer: ${sampleId}`);
   const fetched = await fetchSampleArtifacts(sampleId, options);
-  if (!fetched.ok) return { ok: false, reason: fetched.reason, contacted: false };
+  if (!fetched.ok) return failedRun(fetched.reason);
   const peerUrl = peerLinkUrl(fetched.baseUrl, sample.network);
   const result = await checkPeer(fetched.artifacts, {
     label: sample.label,
@@ -40,13 +42,13 @@ export async function runSampleCheck(sampleId, options = {}) {
  */
 export async function runUrlCheck(input, options = {}) {
   const classified = classifyTargetUrl(input, options);
-  if (!classified.ok) return { ok: false, reason: classified.reason, contacted: false, requests: 0 };
+  if (!classified.ok) return failedRun(classified.reason, { requests: 0 });
   const fetched = await fetchPeerArtifacts(input, options);
   if (!fetched.ok) {
-    return {
-      ok: false, reason: fetched.reason, contacted: false, requests: 0,
-      origin: classified.origin, baseUrl: classified.baseUrl, findings: fetched.findings,
-    };
+    return failedRun(fetched.reason, {
+      requests: 0, origin: classified.origin,
+      baseUrl: classified.baseUrl, findings: fetched.findings,
+    });
   }
   const networkName = fetched.artifacts?.networkName || classified.networkHint;
   const peerUrl = peerLinkUrl(fetched.baseUrl, networkName);

@@ -29,17 +29,19 @@ export const state = {
  * and the current binding. Lives here (not site.js) to avoid a module cycle:
  * the runtime loads site-actions.js during boot, before site.js finishes.
  */
+const ignoreErrors = (fn) => { try { fn(); } catch { /* best-effort cleanup; supplyPeer still gates */ } };
+
 export function clearStoredPeerLink(engine = state.engine) {
-  try {
+  ignoreErrors(() => {
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key && key.startsWith("nsdeploy-link-v1::") && key.endsWith("::peercheck::peer_under_test")) keys.push(key);
     }
     for (const key of keys) localStorage.removeItem(key);
-  } catch { /* storage unavailable: supplyPeer still gates fresh links */ }
-  try { engine?.top?.network?.setLink("peer_under_test", null); } catch { /* not booted yet */ }
-  try { engine?.consent?.clear?.(); } catch { /* no remembered consent */ }
+  });
+  ignoreErrors(() => engine?.top?.network?.setLink("peer_under_test", null));
+  ignoreErrors(() => engine?.consent?.clear?.());
 }
 
 export function recordCheckConsent(origin, allowed) {
@@ -112,15 +114,15 @@ export function snapshot() {
     verdicts: ["ALLOW", "ALLOW-LESS", "BLOCK"],
     samples: ["good-peer", "broken-peer", "hostile-peer"],
     pickedSample: state.pickedSample,
-    lastVerdict: result ? result.verdict : null,
-    lastPeer: result ? (result.sample || result.peerUrl || null) : null,
-    asks: result ? result.asks : [],
-    share: result ? result.share : [],
-    withheld: result ? result.withheld : [],
-    blocked: result ? result.blocked : [],
-    fingerprint: result ? result.fingerprint : null,
-    checkConsent: state.binding ? state.binding.checkConsent : "not-asked",
-    proceedConsent: state.binding ? state.binding.proceedConsent : false,
+    lastVerdict: result?.verdict ?? null,
+    lastPeer: result?.sample || result?.peerUrl || null,
+    asks: result?.asks ?? [],
+    share: result?.share ?? [],
+    withheld: result?.withheld ?? [],
+    blocked: result?.blocked ?? [],
+    fingerprint: result?.fingerprint ?? null,
+    checkConsent: state.binding?.checkConsent ?? "not-asked",
+    proceedConsent: state.binding?.proceedConsent ?? false,
     peerSuppliable: supplyDecision() !== null,
     keyHandling: "No key is needed for the demo. A visitor key, if added in AI model settings, goes only to the visitor's chosen router. PeerCheck has no server and no key-handling code.",
     limits: "Checks read only the peer's published manifest and network file. The instruction scan is a heuristic, not proof of behaviour, and files could change after the check (the receipt fingerprint shows what was checked).",

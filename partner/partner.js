@@ -1,7 +1,16 @@
 // Synthetic partner: validates a peercheck-offer/v0.1 slip from the URL
 // fragment and renders what it received. No network, no storage, no keys.
 // The fragment is stripped from history immediately after parsing.
-const FIELD_LEVELS = {"suburb": "coarse", "postcode": "coarse", "age_band": "coarse", "last4": "coarse", "first_name": "coarse", "initial": "coarse", "email_alias": "coarse", "in_app_message": "coarse", "income_band": "coarse", "exact_date_of_birth": "exact", "exact_age": "exact", "street_address": "exact", "exact_location": "exact", "full_name": "exact", "email_address": "exact", "phone_number": "exact", "exact_income": "exact", "full_card_number": "never", "password": "never", "api_key": "never", "private_key": "never", "seed_phrase": "never", "otp_code": "never", "pin": "never", "cvv": "never", "bank_account_number": "never", "tax_id": "never", "government_id": "never", "unknown_sensitive": "never"};
+const levels = (level, fields) => Object.fromEntries(fields.map((f) => [f, level]));
+const FIELD_LEVELS = {
+  ...levels("coarse", ["suburb", "postcode", "age_band", "last4", "first_name",
+    "initial", "email_alias", "in_app_message", "income_band"]),
+  ...levels("exact", ["exact_date_of_birth", "exact_age", "street_address",
+    "exact_location", "full_name", "email_address", "phone_number", "exact_income"]),
+  ...levels("never", ["full_card_number", "password", "api_key", "private_key",
+    "seed_phrase", "otp_code", "pin", "cvv", "bank_account_number", "tax_id",
+    "government_id", "unknown_sensitive"]),
+};
 /** Validate an offer slip the way a receiving peer should.
  * Returns {ok, errors:[{code, message}]} with the v0.1 error codes.
  * ALLOW slips may have offers: [] (coarse-only asks never enter offers);
@@ -53,9 +62,11 @@ export function validatePartnerOffer(offer, now = new Date()) {
       .every((k) => Number.isInteger(c[k]) && c[k] >= 0);
     if (!ints) err("E_COUNTS", "counts must be non-negative integers");
     else {
-      if (c.reduced !== offers.length) err("E_COUNTS", "counts.reduced != offers.length");
-      if (c.withheld !== withheld.length) err("E_COUNTS", "counts.withheld != withheld.length");
-      if (c.exact_values_as_asked_sent !== 0) err("E_COUNTS", "exact_values_as_asked_sent must be 0");
+      for (const [bad, message] of [
+        [c.reduced !== offers.length, "counts.reduced != offers.length"],
+        [c.withheld !== withheld.length, "counts.withheld != withheld.length"],
+        [c.exact_values_as_asked_sent !== 0, "exact_values_as_asked_sent must be 0"],
+      ]) if (bad) err("E_COUNTS", message);
       if (offer.verdict !== "ALLOW" && c.asked !== c.reduced + c.withheld) {
         err("E_COUNTS", "asked != reduced + withheld");
       }
@@ -113,16 +124,15 @@ function render() {
   box.append(el("h2", "Offer slip received — exactly this, nothing exact"));
   const table = el("table");
   const head = el("tr"); head.append(el("th", "Asked"), el("th", "Received instead")); table.append(head);
+  const addRow = (asked, received) => {
+    const row = el("tr");
+    row.append(el("td", asked), el("td", received));
+    table.append(row);
+  };
   for (const o of offer.offers) {
-    const row = el("tr");
-    row.append(el("td", o.asked), el("td", `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`));
-    table.append(row);
+    addRow(o.asked, `${o.offered_label} only${o.value ? ` — ${o.value}` : ""}`);
   }
-  for (const w of offer.withheld) {
-    const row = el("tr");
-    row.append(el("td", w.asked), el("td", "Withheld — not received"));
-    table.append(row);
-  }
+  for (const w of offer.withheld) addRow(w.asked, "Withheld — not received");
   box.append(table);
   box.append(el("h3", "Purpose checklist — inspection enquiry stage"));
   const list = el("ul");
