@@ -698,7 +698,7 @@ ok("tour controls above intro paragraphs",
 ok("proceed mounts right after verdict hero, before toggles/persona",
   appJs.indexOf('mount("proceed-box")') < appJs.indexOf("renderToggles(result);") &&
   appJs.includes('proceedBox.className = "proceed-sticky"') &&
-  stylesCss.includes(".proceed-sticky{position:sticky"));
+  stylesCss.includes(".proceed-sticky{position:fixed"));
 ok("Developer vs AI model settings clarified",
   indexHtml.includes("⚙ AI model settings button") &&
   indexHtml.includes("⚙ Developer button only shows a technical trace"));

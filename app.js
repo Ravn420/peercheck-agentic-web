@@ -368,6 +368,7 @@ function renderProceed(result, lists = null) {
   const proceedBox = $("proceed-box");
   if (!proceedBox) return;
   proceedBox.className = "";
+  verdictBox.classList.remove("has-proceed-bar");
   proceedBox.replaceChildren();
   if (result.verdict === "BLOCK") {
     proceedBox.append(el("p", "blocked-note",
@@ -385,6 +386,9 @@ function renderProceed(result, lists = null) {
     return;
   }
   proceedBox.className = "proceed-sticky";
+  const rect = verdictBox.getBoundingClientRect();
+  if (rect.bottom < 0 || rect.top > innerHeight) proceedBox.classList.add("proceed-hidden");
+  verdictBox.classList.add("has-proceed-bar");
   const bar = el("div", "proceed-bar");
   bar.append(
     button("Proceed — with reduced answers only…", "proceed-button", () => {
@@ -732,6 +736,11 @@ $("tour-3").addEventListener("click", () => {
   urlInput.select();
   setBusy(false, "Paste an agent site URL, then press \u201cRehearse before sharing\u201d. Consent is asked before any contact.");
 });
+// Fixed proceed bar only while the verdict is on screen.
+new IntersectionObserver((entries) => {
+  $("proceed-box")?.classList.toggle("proceed-hidden", !entries[0].isIntersecting);
+}).observe(verdictBox);
+
 // Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
 // No focus steal on load — focus moves only on explicit tour/check actions.
 void checkSample();

@@ -390,7 +390,10 @@ footer{line-height:1.65}
 .verdict-jumps a:hover{border-color:var(--cyan);color:var(--cyan)}
 /* Sticky wrapper spans the tall verdict container, so the equal-weight bar
    engages from the hero and stays reachable through toggles/persona/receipt. */
-.proceed-sticky{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));z-index:5}
+.proceed-sticky{position:fixed;left:50%;transform:translateX(-50%);
+  width:min(1056px,calc(100% - 32px));bottom:max(12px,env(safe-area-inset-bottom));z-index:5}
+.proceed-sticky.proceed-hidden{display:none}
+#verdict.has-proceed-bar{padding-bottom:132px}
 .proceed-bar{position:static}
 .kit-links{display:flex;flex-wrap:wrap;gap:6px 18px;margin-block:8px 16px}
 .kit-links a{min-height:48px;display:inline-flex;align-items:center;font-weight:800}
