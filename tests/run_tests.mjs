@@ -800,5 +800,43 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   appJs.includes('["Receipt", "#receipt"]') &&
   appJs.includes('partnerButton.id = "partner-send"'));
 
+// --- OpenRouter auth + 429 handling -------------------------------------
+{
+  const { OpenRouterConnect } = await import("../runtime/openrouter-connect.js");
+  const { openRouterFallbackModels } = await import("../runtime/llm.js");
+  const { ProviderHttpError } = await import("../runtime/provider-http-error.js");
+  ok("openrouter connect defaults to free-models router, not one pinned free model",
+    OpenRouterConnect.MODEL === "openrouter/free");
+  ok("openrouter reply without echoed state still finishes (PKCE is the proof)",
+    OpenRouterConnect.stateMatches("", "abc") === true &&
+    OpenRouterConnect.stateMatches("abc", "abc") === true &&
+    OpenRouterConnect.stateMatches("xyz", "abc") === false);
+  ok("loopback IPs move to localhost for the OpenRouter callback",
+    OpenRouterConnect.isLoopbackIp("127.0.0.1") && OpenRouterConnect.isLoopbackIp("::1") &&
+    !OpenRouterConnect.isLoopbackIp("localhost") && !OpenRouterConnect.isLoopbackIp("peercheck-agentic-web.pages.dev"));
+  ok("pinned free model falls back across free models in one request",
+    JSON.stringify(openRouterFallbackModels("google/gemma-4-31b-it:free", "https://openrouter.ai/api/v1")) ===
+    JSON.stringify(["google/gemma-4-31b-it:free", "openrouter/free"]));
+  ok("paid models and other providers are never given a fallback",
+    openRouterFallbackModels("openai/gpt-5.5", "https://openrouter.ai/api/v1") === null &&
+    openRouterFallbackModels("openrouter/free", "https://openrouter.ai/api/v1") === null &&
+    openRouterFallbackModels("some/model:free", "https://api.groq.com/openai/v1") === null);
+  const resetHeaders = { get: (name) => name === "X-RateLimit-Reset" ? String(Date.now() + 30 * 60 * 1000) : null };
+  const limited = ProviderHttpError.fromReply(429,
+    JSON.stringify({ error: { message: "Rate limit exceeded: free-models-per-day" } }),
+    "https://openrouter.ai/api/v1", "", resetHeaders);
+  ok("openrouter 429 names the free cap, the reset and the no-model path",
+    limited.message.includes("50 a day") && limited.message.includes("resets at") &&
+    limited.message.includes("rehearsal above needs no model"));
+  ok("429 troubleshooting is on the page",
+    indexHtml.includes("429 / rate limit (OpenRouter free models)") &&
+    indexHtml.includes("Connect with OpenRouter does nothing"));
+  const uiJs = readText("runtime/ui.js");
+  ok("in-frame connect opens the public site, whose callback OpenRouter accepts",
+    uiJs.includes('new URL("https://peercheck-agentic-web.pages.dev/")') &&
+    uiJs.includes("ns-connect-openrouter-tab") &&
+    uiJs.includes("sign in to OpenRouter first in this browser"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -9,6 +9,28 @@ function hostOf(url) {
   try { return new URL(url).host; } catch { return url || "?"; }
 }
 
+/**
+ * The OpenRouter model fallback list for a request, or null for a plain request.
+ *
+ * A single pinned free model returns HTTP 429 whenever its provider is saturated,
+ * even when other free models are idle. Sending OpenRouter a `models` array makes
+ * it fall through to the next model in the same request. Only free models are
+ * listed, so a fallback can never bill the visitor: the pinned model first, then
+ * the free-models router. Paid models and other providers are left exactly as
+ * the visitor chose them. The account-wide free cap (20/minute, 50/day) still
+ * applies across all free models, so a 429 can still mean that cap is used up.
+ *
+ * :param model: The model the request would send.
+ * :param baseUrl: The router's base URL.
+ * :return: The models array to send, or null to send the single model.
+ */
+export function openRouterFallbackModels(model, baseUrl) {
+  const name = normalizeModelName(model);
+  if (hostOf(baseUrl) !== "openrouter.ai") return null;
+  if (!name.endsWith(":free") || name === "openrouter/free") return null;
+  return [name, "openrouter/free"];
+}
+
 export function isMockResponse(configuredMock, routeKind, model) {
   return !!configuredMock || routeKind === "mock" || /neuro-san-mock/.test(model || "");
 }
@@ -92,6 +114,12 @@ export class LlmClient {
       messages,
       stream: true,
     };
+    const fallbackModels = openRouterFallbackModels(model, this.baseUrl);
+    if (fallbackModels) {
+      // OpenRouter tries these in order within this one request (see above).
+      body.models = fallbackModels;
+      delete body.model;
+    }
     if (tools && tools.length) {
       body.tools = tools;
       body.tool_choice = "auto";
@@ -141,7 +169,7 @@ export class LlmClient {
         }
         // The visitor gets a short message that says what to do. The trace keeps the
         // provider's reply, without the visitor's key if the provider repeats it.
-        const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey);
+        const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey, resp.headers);
         this.trace?.update(span, {
           httpStatus: resp.status,
           responseText: httpError.body,

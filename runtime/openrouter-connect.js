@@ -29,10 +29,14 @@ export class OpenRouterConnect {
   static ROUTER = "https://openrouter.ai/api/v1";
 
   /**
-   * The model a connected setup uses. It is free and makes tool calls, and its free
-   * provider does not train on prompts. The visitor can pick another one in the panel.
+   * The model a connected setup uses: OpenRouter's free-models router, which picks a
+   * free model that supports what the request needs (tool calls included) and falls
+   * back among free models when one is rate-limited. A single pinned free model
+   * 429s whenever its provider is saturated. The visitor can pick another model in
+   * the panel. Free models are capped at 20 requests/minute and 50/day (1,000/day
+   * after US$10 of credits bought), and failed attempts count.
    */
-  static MODEL = "google/gemma-4-31b-it:free";
+  static MODEL = "openrouter/free";
 
   /**
    * Every OpenRouter API key starts with this.
@@ -99,6 +103,36 @@ export class OpenRouterConnect {
   }
 
   /**
+   * Say whether a sign-in reply matches the sign-in this tab started.
+   *
+   * OpenRouter's documented reply carries only `code`; it may not echo `state`
+   * back. A missing state is accepted because only a tab that started a sign-in
+   * finishes one, and the PKCE verifier (which never left this tab) is the proof
+   * the code was issued for this sign-in. A state that comes back different is a
+   * mismatch and fails.
+   *
+   * :param returned: The state in the reply address, or "" when none came back.
+   * :param pending: The state this tab sent when it started the sign-in.
+   * :return: True when the reply may be finished.
+   */
+  static stateMatches(returned, pending) {
+    return !returned || returned === pending;
+  }
+
+  /**
+   * Say whether a host name is a loopback IP address.
+   *
+   * OpenRouter accepts localhost callbacks on any port; 127.0.0.1 and [::1] are
+   * not the supported form, so connect() moves the page to localhost first.
+   *
+   * :param hostname: The page's host name.
+   * :return: True for 127.0.0.1 and ::1.
+   */
+  static isLoopbackIp(hostname) {
+    return hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+  }
+
+  /**
    * Build the label OpenRouter suggests for the new key: the site's name and host.
    *
    * The visitor finds the key by this label on OpenRouter, to see what it spends or to
@@ -123,8 +157,20 @@ export class OpenRouterConnect {
    *   problem is reported.
    */
   static async connect(keyLabel, report) {
+    // OpenRouter supports localhost callbacks on any port, but not 127.0.0.1 or
+    // [::1]. Move this page to its localhost address first (the pending sign-in is
+    // kept in session storage, which is per-origin), then start again there.
+    if (OpenRouterConnect.isLoopbackIp(location.hostname)) {
+      const url = new URL(location.href);
+      url.hostname = "localhost";
+      url.searchParams.set("or_connect", "1");
+      report("Opening this page as localhost so OpenRouter can send you back...");
+      location.assign(url.toString());
+      return;
+    }
     if (!OpenRouterConnect.isAvailable()) {
-      report("Connect with OpenRouter needs this page to be open in its own tab over https.", "warn");
+      report("Connect with OpenRouter needs this page to be open in its own tab over https. "
+        + "Use the own-tab button, or paste an OpenRouter key here instead.", "warn");
       return;
     }
     try {
@@ -198,7 +244,7 @@ export class OpenRouterConnect {
         message: "The OpenRouter sign-in was not finished. To try again, select Connect with OpenRouter in ⚙ AI model settings.",
       };
     }
-    if (state !== pending.state) {
+    if (!OpenRouterConnect.stateMatches(state, pending.state)) {
       return OpenRouterConnect.failure("the reply did not match the sign-in this tab started");
     }
     if (expired) return OpenRouterConnect.failure("it took more than 10 minutes");
@@ -212,8 +258,10 @@ export class OpenRouterConnect {
     return {
       status: "connected",
       message: "Connected to OpenRouter. Your new key is saved in this browser for this site. "
-        + `It uses the free model ${OpenRouterConnect.MODEL}, which allows a limited number of `
-        + "requests a day. To see or revoke the key, use Manage this key on OpenRouter in "
+        + `It uses ${OpenRouterConnect.MODEL}, OpenRouter's free-models router, which picks a `
+        + "free model per request. Free models allow 20 requests a minute and 50 a day "
+        + "(1,000 a day after US$10 of credits bought), and each assistant turn can use "
+        + "several requests. To see or revoke the key, use Manage this key on OpenRouter in "
         + "⚙ AI model settings.",
     };
   }

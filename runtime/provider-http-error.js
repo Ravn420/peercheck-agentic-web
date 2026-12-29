@@ -44,14 +44,16 @@ export class ProviderHttpError extends Error {
    * :param text: The reply's body as text.
    * :param baseUrl: The router's base URL, which names the provider.
    * :param key: The visitor's key, removed from the reply if the provider repeats it.
+   * :param headers: The reply's headers, when the caller has them. A 429 may carry
+   *   X-RateLimit-Reset, which the advice names so the visitor knows when to retry.
    * :return: The error, with a message that says what happened and what to do.
    */
-  static fromReply(status, text, baseUrl, key = "") {
+  static fromReply(status, text, baseUrl, key = "", headers = null) {
     text = key ? String(text || "").split(key).join("[key removed]") : String(text || "");
     const host = ProviderHttpError.hostOf(baseUrl);
     const provider = host ? `The AI provider at ${host}` : "The AI provider";
     let message = `${provider} ${ProviderHttpError.whatHappened(status)} (HTTP ${status}).`;
-    const advice = ProviderHttpError.whatToDo(status);
+    const advice = ProviderHttpError.whatToDo(status, host, headers);
     if (advice) {
       message += ` ${advice}`;
     }
@@ -102,7 +104,7 @@ export class ProviderHttpError extends Error {
    * :param status: The HTTP status of the reply.
    * :return: One sentence of advice, or "" when there is nothing useful to say.
    */
-  static whatToDo(status) {
+  static whatToDo(status, host = "", headers = null) {
     if (status === 401) {
       return "Check the key in ⚙ AI model settings.";
     }
@@ -110,12 +112,50 @@ export class ProviderHttpError extends Error {
       return "Check the key and the model in ⚙ AI model settings.";
     }
     if (status === 429) {
-      return "Wait a minute and try again, or choose another provider in ⚙ AI model settings.";
+      const reset = ProviderHttpError.resetTime(headers);
+      const when = reset ? ` The limit resets at ${reset}.` : "";
+      if (host === "openrouter.ai") {
+        // OpenRouter's free models share one account cap, and failed attempts
+        // count, so retrying at once only spends more of it. Each assistant
+        // turn can use several requests (one per agent step).
+        return "OpenRouter free models allow 20 requests a minute and 50 a day "
+          + "(1,000 a day after US$10 of credits bought), shared across free models, "
+          + "and each assistant turn can use several." + when
+          + " Wait for the reset, pick a paid model, or choose another provider in "
+          + "⚙ AI model settings. The rehearsal above needs no model.";
+      }
+      return "Wait a minute and try again, or choose another provider in ⚙ AI model settings." + when;
     }
     if (status >= 500) {
       return "Try again in a moment.";
     }
     return "";
+  }
+
+  /**
+   * Read when a rate limit resets from a 429 reply's headers.
+   *
+   * OpenRouter sends X-RateLimit-Reset as epoch milliseconds (seconds also
+   * occur). Anything unreadable, in the past, or more than a day out is dropped
+   * rather than shown wrong.
+   *
+   * :param headers: The reply's headers, or null.
+   * :return: The reset time in the visitor's locale, or "" when unknown.
+   */
+  static resetTime(headers) {
+    let raw = "";
+    try {
+      raw = headers?.get?.("X-RateLimit-Reset") || "";
+    } catch {
+      return "";
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) return "";
+    const ms = value < 1e12 ? value * 1000 : value;
+    const when = new Date(ms);
+    const ahead = ms - Date.now();
+    if (Number.isNaN(when.getTime()) || ahead <= 0 || ahead > 26 * 60 * 60 * 1000) return "";
+    return when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
 
   /**

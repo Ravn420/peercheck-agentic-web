@@ -104,6 +104,15 @@
           <ul>
             <li><strong>401 / key rejected:</strong> the provider refused that key. Re-paste it under ⚙ AI model settings (not ⚙ Developer); PeerCheck never echoes it.</li>
             <li><strong>404 / model or endpoint not found:</strong> the endpoint address or model name does not match your provider.</li>
+            <li><strong>429 / rate limit (OpenRouter free models):</strong> free models share one account cap —
+              20 requests a minute and 50 a day (1,000 a day after US$10 of credits bought), failed attempts
+              count, and each assistant turn can use several requests. PeerCheck now falls back across free
+              models in the same request, but the account cap still applies: wait for the reset named in the
+              error, pick a paid model, or use another provider. Retrying at once only spends more of the cap.</li>
+            <li><strong>Connect with OpenRouter does nothing:</strong> the sign-in cannot run inside a frame
+              (for example the Muse Space) — use its own-tab button there, or paste an OpenRouter key, which
+              works anywhere. On a local preview use <span class="mono">localhost</span>, not
+              <span class="mono">127.0.0.1</span>; PeerCheck moves you there automatically.</li>
             <li><strong>Network or CORS error:</strong> your browser could not reach that provider directly — the
               provider must allow browser (CORS) calls. Checked 28 Dec 2026: NVIDIA NIM&rsquo;s direct endpoint
               (<span class="mono">integrate.api.nvidia.com</span>) returned no CORS allowance, so a NIM key pasted

@@ -394,10 +394,12 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         <button id="ns-connect-otari" type="button">Connect with Otari (US)</button>
         <button id="ns-connect-otari-eu" type="button">Connect with Otari (EU)</button>` : ""}
         ${canConnect ? `<span class="ns-or">or</span>
-        <button id="ns-connect-openrouter" type="button">Connect with OpenRouter</button>` : ""}
+        <button id="ns-connect-openrouter" type="button">Connect with OpenRouter</button>` : `<span class="ns-or">or</span>
+        <button id="ns-connect-openrouter-tab" type="button">Connect with OpenRouter in its own tab ↗</button>`}
       </div>
       ${canConnectOtari ? `<div class="ns-hint">Connect with Otari: pick the region your Otari account is in, sign in to otari.ai and approve a key for this site, with nothing to copy. You choose its spending limit and when it expires.</div>` : ""}
-      ${canConnect ? `<div class="ns-hint">Connect with OpenRouter: sign in and approve a key for this site, with nothing to copy. It uses a free model, which has a daily limit.</div>` : ""}
+      ${canConnect ? `<div class="ns-hint">Connect with OpenRouter: sign in and approve a key for this site, with nothing to copy. It uses OpenRouter's free-models router (20 requests a minute, 50 a day; each assistant turn can use several). If OpenRouter sends you to its main page instead, sign in to OpenRouter first in this browser, then connect again.</div>`
+        : `<div class="ns-hint">Connect with OpenRouter cannot run inside a frame, so that button opens the public PeerCheck site in its own tab, where sign-in works. Or paste an OpenRouter key above — that works here.</div>`}
       <details class="ns-settings-advanced">
         <summary>Advanced settings (optional)</summary>
         <div class="ns-settings-advanced-body">
@@ -1439,6 +1441,31 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     "click",
     OpenRouterConnect.connect.bind(OpenRouterConnect, keyLabel, setProfileHint),
   );
+  // Inside a frame the sign-in cannot run, so open PeerCheck in its own tab and
+  // start the sign-in there (or_connect=1 below). The tab must be the public
+  // site: OpenRouter rejects a callback it cannot verify (such as this framed
+  // copy's host) by sending the visitor to its main page instead of the
+  // authorize screen. The public callback was verified to reach Authorize.
+  // The key is saved for that tab's origin; pasting a key works in the frame.
+  root.querySelector("#ns-connect-openrouter-tab")?.addEventListener("click", () => {
+    const url = new URL("https://peercheck-agentic-web.pages.dev/");
+    url.searchParams.set("or_connect", "1");
+    const opened = window.open(url.toString(), "_blank", "noopener");
+    setProfileHint(opened
+      ? "Opened this page in its own tab to finish connecting OpenRouter. "
+        + "A key connected there is saved for that tab; to use OpenRouter in this frame, paste a key above."
+      : "Your browser blocked the new tab. Open this page in its own tab, or paste an OpenRouter key above.",
+    opened ? "" : "warn");
+  });
+  // Arriving from the frame button or the 127.0.0.1 -> localhost move: the visitor
+  // already clicked Connect, so start the sign-in now and drop the flag.
+  if (canConnect && new URLSearchParams(location.search).get("or_connect") === "1") {
+    const params = new URLSearchParams(location.search);
+    params.delete("or_connect");
+    const query = params.toString();
+    try { history.replaceState(null, "", location.pathname + (query ? `?${query}` : "") + location.hash); } catch {}
+    OpenRouterConnect.connect(keyLabel, setProfileHint);
+  }
   // An Otari account belongs to one region, and each region has its own sign-in.
   root.querySelector("#ns-connect-otari")?.addEventListener(
     "click",
