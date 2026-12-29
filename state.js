@@ -124,6 +124,8 @@ export function snapshot() {
     checkConsent: state.binding?.checkConsent ?? "not-asked",
     proceedConsent: state.binding?.proceedConsent ?? false,
     peerSuppliable: supplyDecision() !== null,
+    releasedPeerUrl: supplyDecision(),
+    resultId: state.binding?.resultId ?? null,
     keyHandling: "No key is needed for the demo. A visitor key, if added in AI model settings, goes only to the visitor's chosen router. PeerCheck has no server and no key-handling code.",
     limits: "Checks read only the peer's published manifest and network file. The instruction scan is a heuristic, not proof of behaviour, and files could change after the check (the receipt fingerprint shows what was checked).",
   };

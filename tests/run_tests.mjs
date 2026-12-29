@@ -557,6 +557,13 @@ try {
   ok("site action URL with consent contacts peer", urlConsented.ok === true && actionFetchCalls.length >= 1);
   ok("summariseResult caps to tool shape", summariseResult(good).verdict === "ALLOW-LESS" &&
     Array.isArray(summariseResult(good).findings));
+  // Released real peer must survive a default chat check_peer call: no
+  // sample re-check replacing the binding and wiping proceed consent.
+  recordResult(peerB, { peerUrl: "https://b.example/fixture", origin: "https://b.example", checkConsent: "allowed" });
+  recordProceedConsent(peerB.id, true);
+  const releasedAction = await checkPeerAction({});
+  ok("released peer survives default check_peer", releasedAction.ok && releasedAction.peerSuppliable === true &&
+    supplyDecision() === "https://b.example/fixture" && snapshot().releasedPeerUrl === "https://b.example/fixture");
   const metadata = {};
   registerActions({ register: (definition) => { metadata[definition.name] = definition; } });
   ok("explain_verdict names the actual check_peer action", metadata.explain_verdict?.description.includes("after check_peer") &&

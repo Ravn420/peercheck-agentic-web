@@ -47,6 +47,20 @@ function bindAndSummarise(run, meta) {
 export async function checkPeerAction(args = {}, options = {}) {
   const pageOrigin = options.pageOrigin ||
     (typeof location !== "undefined" ? location.origin : undefined);
+  // A peer already released by the visitor's proceed consent must not be
+  // silently replaced by a default sample re-check from chat: that would
+  // wipe proceed consent and strand the pilot. Return the released result.
+  const released = state.binding?.proceedConsent === true && state.lastResult &&
+    state.binding.resultId === state.lastResult.id;
+  const sameTarget = !args?.sample && (!args?.url || args.url === state.binding?.peerUrl);
+  if (released && sameTarget) {
+    return {
+      ...summariseResult(state.lastResult),
+      proceedConsent: true,
+      peerSuppliable: true,
+      nextStep: "This peer is already checked and released by the visitor's proceed consent. Do not re-check a sample. The pilot may call this peer once, read-only, sharing only the current share list.",
+    };
+  }
   if (args?.url) {
     const classified = classifyTargetUrl(args.url, { pageOrigin });
     if (!classified.ok) return { ok: false, contacted: false, reason: classified.reason };
