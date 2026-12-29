@@ -831,6 +831,11 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("429 troubleshooting is on the page",
     indexHtml.includes("429 / rate limit (OpenRouter free models)") &&
     indexHtml.includes("Connect with OpenRouter does nothing"));
+  const stylesCss = readText("styles.css");
+  ok("animated flow visualisation represents each function stage",
+    indexHtml.includes("flow-viz") && indexHtml.includes("flow-packet") &&
+    stylesCss.includes("@keyframes flow-travel") && stylesCss.includes("@keyframes trace-ping") &&
+    stylesCss.includes("@keyframes verdict-in") && stylesCss.includes("prefers-reduced-motion"));
   const uiJs = readText("runtime/ui.js");
   ok("in-frame connect opens the public site, whose callback OpenRouter accepts",
     uiJs.includes('new URL("https://peercheck-agentic-web.pages.dev/")') &&

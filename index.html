@@ -69,6 +69,13 @@
         <p id="verdict-summary" class="sr-only" aria-live="polite"></p>
         <section id="agent-trace" class="agent-trace" aria-labelledby="agent-trace-heading" aria-live="polite">
           <div class="trace-head"><div><p class="eyebrow">◌ AGENT ACTIVITY</p><h3 id="agent-trace-heading">What PeerCheck is doing</h3></div><span id="trace-status" class="trace-status">Ready</span></div>
+          <div class="flow-viz" aria-hidden="true">
+            <div class="flow-node flow-you"><span class="flow-icon">◉</span><span>You</span></div>
+            <div class="flow-beam"><span class="flow-fill"></span><span class="flow-packet"></span><span class="flow-packet flow-packet-back"></span></div>
+            <div class="flow-node flow-check"><span class="flow-icon">◐</span><span>PeerCheck</span></div>
+            <div class="flow-beam"><span class="flow-fill"></span><span class="flow-packet"></span><span class="flow-packet flow-packet-back"></span></div>
+            <div class="flow-node flow-peer"><span class="flow-icon">⬡</span><span>Peer site</span></div>
+          </div>
           <ol id="trace-list" class="trace-list">
             <li class="trace-step is-current"><span class="trace-dot" aria-hidden="true"></span><div><strong>Ready to discover a peer</strong><span>Choose Maya’s synthetic sample or paste an agent site URL.</span></div></li>
           </ol>

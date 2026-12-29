@@ -88,23 +88,26 @@ const announce = (message) => { verdictSummary.textContent = message; };
 const shareListText = (share) => (share.length ? labelList(share) : "nothing personal");
 
 const TRACE_STAGES = [
-  ["Discover peer", "Find the selected peer and its published entry point."],
-  ["Inspect capabilities", "Read the declared manifest and network artifacts only."],
-  ["Analyze request", "Extract the fields this task appears to ask for."],
-  ["Build counter-offer", "Apply deterministic least-privilege rules before any call."],
-  ["Human approval", "Wait for the visitor to choose what may proceed."],
-  ["Share reduced data", "If approved, release only the current reduced share list."],
+  ["◎", "Discover peer", "Find the selected peer and its published entry point."],
+  ["⬡", "Inspect capabilities", "Read the declared manifest and network artifacts only."],
+  ["◔", "Analyze request", "Extract the fields this task appears to ask for."],
+  ["◐", "Build counter-offer", "Apply deterministic least-privilege rules before any call."],
+  ["✋", "Human approval", "Wait for the visitor to choose what may proceed."],
+  ["➤", "Share reduced data", "If approved, release only the current reduced share list."],
 ];
 function updateTrace(stage = -1, status = "Ready") {
   if (!traceList) return;
-  traceList.replaceChildren(...TRACE_STAGES.map(([title, detail], index) => {
+  const section = traceList.closest(".agent-trace");
+  if (section) section.dataset.stage = String(stage);
+  traceList.replaceChildren(...TRACE_STAGES.map(([icon, title, detail], index) => {
     const item = el("li", `trace-step${index < stage ? " is-complete" : index === stage ? " is-current" : ""}`);
-    const dot = el("span", "trace-dot"); dot.setAttribute("aria-hidden", "true");
+    const dot = el("span", "trace-dot", index < stage ? "✓" : icon); dot.setAttribute("aria-hidden", "true");
     const copy = el("div"); copy.append(el("strong", null, title), el("span", null, detail));
     item.append(dot, copy);
+    if (index === stage) animateIn(item, [{ opacity: 0.35, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }]);
     return item;
   }));
-  if (traceStatus) traceStatus.textContent = status;
+  if (traceStatus) { traceStatus.textContent = status; pulse(traceStatus); }
 }
 
 /** Any share-list or consent change revokes proceed consent + stored link. */
