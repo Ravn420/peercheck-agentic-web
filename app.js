@@ -387,7 +387,7 @@ function renderProceed(result, lists = null) {
   }
   proceedBox.className = "proceed-sticky";
   const rect = verdictBox.getBoundingClientRect();
-  if (rect.bottom < 0 || rect.top > innerHeight) proceedBox.classList.add("proceed-hidden");
+  if (rect.bottom <= 0 || rect.top > innerHeight) proceedBox.classList.add("proceed-hidden");
   verdictBox.classList.add("has-proceed-bar");
   const bar = el("div", "proceed-bar");
   bar.append(
