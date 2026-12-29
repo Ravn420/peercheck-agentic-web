@@ -4,17 +4,27 @@
 // locally. This is the "fetch-and-run-locally" cross-origin composition model:
 // there is no agent server — the caller's browser runs the peer's published files.
 
+export async function fetchArtifact(url, options = {}) {
+  const requestedOrigin = new URL(url).origin;
+  const resp = await fetch(url, { ...options, credentials: "omit", redirect: "error" });
+  const finalUrl = resp.url || url;
+  if (new URL(finalUrl).origin !== requestedOrigin) {
+    throw new Error(`cross-origin redirect refused for ${url}`);
+  }
+  return resp;
+}
+
 export async function fetchManifest(originUrl) {
   const base = originUrl.replace(/\/$/, "");
   const url = `${base}/agent-manifest.json`;
-  const resp = await fetch(url, { credentials: "omit" }); // public file: send no cookies
+  const resp = await fetchArtifact(url); // public file: send no cookies; redirects fail closed
   if (!resp.ok) throw new Error(`manifest fetch ${resp.status} for ${url}`);
   const manifest = await resp.json();
   return { manifest, base, url };
 }
 
 export async function fetchText(url) {
-  const resp = await fetch(url, { credentials: "omit" }); // public file: send no cookies
+  const resp = await fetchArtifact(url); // public file: send no cookies; redirects fail closed
   if (!resp.ok) throw new Error(`fetch ${resp.status} for ${url}`);
   return resp.text();
 }

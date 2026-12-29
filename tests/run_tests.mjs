@@ -15,7 +15,7 @@ import {
   clearProceedConsent, supplyDecision, snapshot,
 } from "../state.js";
 import { AssistantMount } from "../site.js";
-import { checkPeerAction, summariseResult } from "../site-actions.js";
+import { checkPeerAction, summariseResult, registerActions } from "../site-actions.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let pass = 0, fail = 0;
@@ -287,6 +287,10 @@ ok("classify 172.16 refused", classifyTargetUrl("https://172.16.0.9").ok === fal
 ok("classify link-local refused", classifyTargetUrl("https://169.254.1.1").ok === false);
 ok("classify IPv6 loopback refused", classifyTargetUrl("https://[::1]").ok === false);
 ok("classify IPv6 ULA refused", classifyTargetUrl("https://[fd00::1]").ok === false);
+ok("classify compressed mapped IPv6 loopback refused", classifyTargetUrl("https://[::ffff:7f00:1]").ok === false);
+ok("classify dotted mapped IPv6 private address refused", classifyTargetUrl("https://[::ffff:192.168.1.5]").ok === false);
+ok("classify expanded mapped IPv6 private address refused", classifyTargetUrl("https://[0:0:0:0:0:ffff:c0a8:105]").ok === false);
+ok("classify mapped IPv6 public address allowed", classifyTargetUrl("https://[::ffff:808:808]").ok === true);
 ok("classify .local refused", classifyTargetUrl("https://printer.local").ok === false);
 ok("classify single-label refused", classifyTargetUrl("https://intranet").ok === false);
 ok("classify embedded credentials refused", classifyTargetUrl("https://user:pass@peer.example").ok === false);
@@ -303,6 +307,29 @@ ok("classify manifest URL normalises to base",
 // --- peer-fetch: injected fetch ------------------------------------------------
 const fixtureManifestText = readText("samples/good-peer/agent-manifest.json");
 const fixtureNetworkText = readText("samples/good-peer/good_peer.network.json");
+{
+  const network = JSON.parse(fixtureNetworkText);
+  let nested = { leaf: "value" };
+  for (let i = 0; i < 140; i++) nested = { nested };
+  network.untrusted_extension = nested;
+  const deep = await checkPeer({
+    manifestText: fixtureManifestText,
+    networkText: JSON.stringify(network),
+    networkName: "good_peer",
+  });
+  ok("deep peer JSON fails closed at traversal depth limit", deep.verdict === "BLOCK" &&
+    deep.findings.some((f) => f.id === "network_resource_limit" && f.status === "fail"));
+
+  const wide = JSON.parse(fixtureNetworkText);
+  wide.untrusted_extension = Array(20_500).fill("x");
+  const broad = await checkPeer({
+    manifestText: fixtureManifestText,
+    networkText: JSON.stringify(wide),
+    networkName: "good_peer",
+  });
+  ok("wide peer JSON fails closed at traversal node limit", broad.verdict === "BLOCK" &&
+    broad.findings.some((f) => f.id === "network_resource_limit" && f.status === "fail"));
+}
 function fakeResponse({ status = 200, url, text = "", headers = {} } = {}) {
   return {
     ok: status >= 200 && status < 300, status, url,
@@ -380,6 +407,18 @@ const consentPeer = { origin: "https://peer.example", allowed: true };
   const runStreamed = await runUrlCheck("https://peer.example", { fetchImpl: streamed.fetchImpl, consent: consentPeer });
   ok("streamed oversize discarded = BLOCK", runStreamed.result.verdict === "BLOCK" &&
     runStreamed.result.findings.some((f) => f.id === "peer_too_large"));
+  let bodyCancelCount = 0;
+  const stalledBody = countingFetch((url) => ({
+    ok: true, status: 200, url, headers: { get: () => null },
+    body: { getReader: () => ({
+      read: () => new Promise(() => {}),
+      cancel: async () => { bodyCancelCount++; },
+    }) },
+  }));
+  const stalled = await fetchPeerArtifacts("https://peer.example", {
+    fetchImpl: stalledBody.fetchImpl, consent: consentPeer, perFileTimeoutMs: 20, totalTimeoutMs: 100,
+  });
+  ok("stalled response body times out and is cancelled", stalled.findings.some((f) => f.id === "peer_timeout") && bodyCancelCount > 0);
   const slow = countingFetch((url, init) => new Promise((_, reject) => {
     init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
   }));
@@ -387,6 +426,50 @@ const consentPeer = { origin: "https://peer.example", allowed: true };
     { fetchImpl: slow.fetchImpl, consent: consentPeer, perFileTimeoutMs: 30, totalTimeoutMs: 1000 });
   ok("timeout = BLOCK finding", runSlow.result.verdict === "BLOCK" &&
     runSlow.result.findings.some((f) => f.id === "peer_timeout"));
+}
+// --- reference runtime consent and redirect boundaries ------------------------
+{
+  const { Engine } = await import("../runtime/engine.js");
+  const { fetchManifest, fetchText } = await import("../runtime/remote.js");
+  const { ToolSandbox } = await import("../runtime/sandbox.js");
+  const engine = new Engine({ originUrl: "https://peercheck.example" });
+  const missingConsent = await engine.requestConsent({ peerOrigin: "https://peer.example" });
+  ok("runtime missing consent hook declines", missingConsent === "decline");
+  engine.onConsent = async () => "allow";
+  ok("runtime consent hook can explicitly allow", await engine.requestConsent({ peerOrigin: "https://peer.example" }) === "allow");
+
+  const savedFetch = globalThis.fetch;
+  let runtimeFetchInit = null, bodyConsumed = false;
+  globalThis.fetch = async (_url, init) => {
+    runtimeFetchInit = init;
+    return {
+      ok: true, status: 200, url: "https://elsewhere.example/redirected.json",
+      json: async () => { bodyConsumed = true; return { networks: [] }; },
+      text: async () => { bodyConsumed = true; return "untrusted"; },
+    };
+  };
+  try {
+    let manifestRejected = false;
+    try { await fetchManifest("https://peer.example"); } catch { manifestRejected = true; }
+    ok("runtime manifest cross-origin final URL rejected before parse", manifestRejected && !bodyConsumed &&
+      runtimeFetchInit.redirect === "error" && runtimeFetchInit.credentials === "omit");
+    let networkRejected = false;
+    try { await fetchText("https://peer.example/network.json"); } catch { networkRejected = true; }
+    ok("runtime network file cross-origin final URL rejected before read", networkRejected && !bodyConsumed &&
+      runtimeFetchInit.redirect === "error");
+
+    const sandbox = new ToolSandbox({ workerUrl: "/runtime/sandbox-worker.js" });
+    let bundleRejected = false;
+    try { await sandbox._bundleSource("https://peer.example/tools.js", null); } catch { bundleRejected = true; }
+    ok("runtime coded bundle redirect rejected before source consumption", bundleRejected && !bodyConsumed &&
+      runtimeFetchInit.redirect === "error" && runtimeFetchInit.credentials === "omit");
+
+    await engine._loadPublishedLinks("https://peer.example", "good_peer");
+    ok("runtime links.json cross-origin redirect fails closed", runtimeFetchInit.redirect === "error" &&
+      runtimeFetchInit.cache === "no-store" && runtimeFetchInit.credentials === "omit");
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
 }
 // Cross-origin hocon is not fetched without re-consent.
 {
@@ -474,6 +557,10 @@ try {
   ok("site action URL with consent contacts peer", urlConsented.ok === true && actionFetchCalls.length >= 1);
   ok("summariseResult caps to tool shape", summariseResult(good).verdict === "ALLOW-LESS" &&
     Array.isArray(summariseResult(good).findings));
+  const metadata = {};
+  registerActions({ register: (definition) => { metadata[definition.name] = definition; } });
+  ok("explain_verdict names the actual check_peer action", metadata.explain_verdict?.description.includes("after check_peer") &&
+    metadata.explain_verdict?.description.includes("website_check_peer"));
 } finally {
   globalThis.fetch = realFetch;
 }

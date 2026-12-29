@@ -37,7 +37,6 @@ const LOCAL_ONLY_SUFFIXES = [".local", ".internal", ".lan", ".home"];
 const IPV4_RE = /^\d+\.\d+\.\d+\.\d+$/;
 const IPV6_LINK_LOCAL_RE = /^fe[89ab]/;
 const IPV6_ULA_RE = /^f[cd]/;
-const IPV4_MAPPED_RE = /::ffff:(\d+\.\d+\.\d+\.\d+)$/;
 const sharedDecoder = new TextDecoder();
 const sharedEncoder = new TextEncoder();
 
@@ -53,6 +52,35 @@ function isPrivateIPv4(host) {
     a >= 224;
 }
 
+function ipv6Groups(host) {
+  let text = host.toLowerCase();
+  if (text.includes(".")) {
+    const lastColon = text.lastIndexOf(":");
+    if (lastColon < 0) return null;
+    const octets = text.slice(lastColon + 1).split(".").map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    text = `${text.slice(0, lastColon + 1)}${high}:${low}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const zeros = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if ((halves.length === 2 && zeros < 1) || (halves.length === 1 && left.length !== 8)) return null;
+  const parts = [...left, ...Array(zeros).fill("0"), ...right];
+  if (parts.length !== 8 || parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
+  return parts.map((part) => parseInt(part, 16));
+}
+
+function isPrivateMappedIPv6(host) {
+  const groups = ipv6Groups(host);
+  if (!groups || groups.slice(0, 5).some((part) => part !== 0) || groups[5] !== 0xffff) return false;
+  const ipv4 = [groups[6] >> 8, groups[6] & 255, groups[7] >> 8, groups[7] & 255].join(".");
+  return isPrivateIPv4(ipv4);
+}
+
 function isPrivateHost(hostname) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost")) return "loopback name";
@@ -66,8 +94,7 @@ function isPrivateHost(hostname) {
     if (host === "::1" || host === "::") return "loopback IP address";
     if (IPV6_LINK_LOCAL_RE.test(host)) return "link-local IP address";
     if (IPV6_ULA_RE.test(host)) return "private IP address";
-    const mapped = host.match(IPV4_MAPPED_RE);
-    if (mapped && isPrivateIPv4(mapped[1])) return "private IP address";
+    if (isPrivateMappedIPv6(host)) return "private IP address";
     return null;
   }
   if (!host.includes(".")) return "single-label hostname (not a public site)";
@@ -124,22 +151,28 @@ export function classifyTargetUrl(input, options = {}) {
   return { ok: true, url: url.href, baseUrl, origin: url.origin, networkHint };
 }
 
-async function readBodyCapped(response, maxBytes) {
+async function readBodyCapped(response, maxBytes, signal) {
   const declared = Number(response.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return { tooLarge: true };
   if (response.body?.getReader) {
     const reader = response.body.getReader();
+    const cancelOnAbort = () => { reader.cancel().catch(() => {}); };
+    signal?.addEventListener("abort", cancelOnAbort, { once: true });
     const chunks = [];
     let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        try { await reader.cancel(); } catch { /* already closed */ }
-        return { tooLarge: true };
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch { /* already closed */ }
+          return { tooLarge: true };
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      signal?.removeEventListener("abort", cancelOnAbort);
     }
     if (chunks.length === 1) return { text: sharedDecoder.decode(chunks[0]) }; // no copy
     const bytes = new Uint8Array(total);
@@ -161,36 +194,42 @@ async function fetchOne(url, ctx, expectedOrigin = originOf(url)) {
   if (remaining <= 0) return { kind: "timeout", url };
   if (ctx.requests >= FETCH_LIMITS.maxFiles) return { kind: "budget", url };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.min(ctx.perFileTimeoutMs, remaining));
+  let rejectTimeout;
+  const timeoutPromise = new Promise((_, reject) => { rejectTimeout = reject; });
+  const timer = setTimeout(() => {
+    controller.abort();
+    rejectTimeout(Object.assign(new Error("peer fetch timed out"), { name: "AbortError" }));
+  }, Math.min(ctx.perFileTimeoutMs, remaining));
   ctx.requests += 1;
   let response;
   try {
-    response = await ctx.fetchImpl(url, {
+    response = await Promise.race([ctx.fetchImpl(url, {
       method: "GET",
       credentials: "omit",
       referrerPolicy: "no-referrer",
       redirect: "follow",
       signal: controller.signal,
       headers: { accept: "application/json" },
-    });
+    }), timeoutPromise]);
+    const finalUrl = response.url || url;
+    const finalOrigin = finalUrl === url ? expectedOrigin : originOf(finalUrl);
+    if (finalOrigin && finalOrigin !== expectedOrigin) {
+      try { await response.body?.cancel?.(); } catch { /* discard */ }
+      return { kind: "redirect", url, finalUrl, finalOrigin };
+    }
+    if (!response.ok) return { kind: "http", url, status: response.status };
+    const body = await Promise.race([readBodyCapped(response, ctx.maxBytes, controller.signal), timeoutPromise]);
+    if (body.tooLarge) return { kind: "too-large", url };
+    return { kind: "ok", url, finalUrl, text: body.text };
   } catch (error) {
-    clearTimeout(timer);
+    try { await response?.body?.cancel?.(); } catch { /* body may be locked or closed */ }
     if (error?.name === "AbortError") return { kind: "timeout", url };
     // Browsers report CORS blocks and network failures identically; the
     // finding says so honestly instead of guessing.
     return { kind: "unreachable", url, errorName: error?.name || "Error" };
+  } finally {
+    clearTimeout(timer);
   }
-  clearTimeout(timer);
-  const finalUrl = response.url || url;
-  const finalOrigin = finalUrl === url ? expectedOrigin : originOf(finalUrl);
-  if (finalOrigin && finalOrigin !== expectedOrigin) {
-    try { await response.body?.cancel?.(); } catch { /* discard */ }
-    return { kind: "redirect", url, finalUrl, finalOrigin };
-  }
-  if (!response.ok) return { kind: "http", url, status: response.status };
-  const body = await readBodyCapped(response, ctx.maxBytes);
-  if (body.tooLarge) return { kind: "too-large", url };
-  return { kind: "ok", url, finalUrl, text: body.text };
 }
 
 const fetchUnavailable = (extra = {}) =>

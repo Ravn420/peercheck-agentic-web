@@ -291,9 +291,14 @@ export async function checkPeer(artifacts = {}, options = {}) {
   }
 
   // --- sly_data: named fields only -------------------------------------------
-  const slyNames = collectSlyNames(network);
+  const slyTraversal = collectSlyNames(network);
+  const slyNames = slyTraversal.names;
   const unclassifiedSly = [];
-  if (slyNames.some((v) => v === true || v === "*" || typeof v !== "string")) {
+  if (slyTraversal.limit) {
+    add("network_resource_limit", "fail",
+      `Network traversal exceeded PeerCheck's ${slyTraversal.limit} safety limit; the peer was not fully checked.`,
+      "Publish a less deeply nested, smaller network file and check it again.");
+  } else if (slyNames.some((v) => v === true || v === "*" || typeof v !== "string")) {
     add("sly_data", "fail", "sly_data allows unnamed private data (true, \"*\" or a non-string entry). Only named fields are allowed.",
       "List exact sly_data field names, or remove sly_data.");
   } else if (slyNames.length) {
@@ -441,21 +446,42 @@ export async function checkPeer(artifacts = {}, options = {}) {
 }
 
 /** Every sly_data leaf value declared anywhere in the network object. */
+const MAX_NETWORK_TRAVERSAL_NODES = 20_000;
+const MAX_NETWORK_TRAVERSAL_DEPTH = 128;
+
 function collectSlyNames(network) {
   const names = [];
-  const collectLeaves = (v) => {
-    if (Array.isArray(v)) v.forEach(collectLeaves);
-    else if (v && typeof v === "object") Object.values(v).forEach(collectLeaves);
-    else names.push(v);
-  };
-  (function walk(node) {
-    if (!node || typeof node !== "object") return;
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "sly_data") collectLeaves(value);
-      else walk(value);
+  const stack = [{ value: network, depth: 0, inSlyData: false }];
+  const seen = new WeakSet();
+  let visited = 0;
+  while (stack.length) {
+    const { value, depth, inSlyData } = stack.pop();
+    if (++visited > MAX_NETWORK_TRAVERSAL_NODES) return { names: [], limit: "node-count" };
+    if (depth > MAX_NETWORK_TRAVERSAL_DEPTH) return { names: [], limit: "depth" };
+    if (value && typeof value === "object") {
+      if (seen.has(value)) continue;
+      seen.add(value);
+      if (Array.isArray(value)) {
+        if (visited + stack.length + value.length > MAX_NETWORK_TRAVERSAL_NODES) {
+          return { names: [], limit: "node-count" };
+        }
+        for (let index = value.length - 1; index >= 0; index--) {
+          stack.push({ value: value[index], depth: depth + 1, inSlyData });
+        }
+      } else {
+        const keys = Object.keys(value);
+        if (visited + stack.length + keys.length > MAX_NETWORK_TRAVERSAL_NODES) {
+          return { names: [], limit: "node-count" };
+        }
+        for (const key of keys) {
+          stack.push({ value: value[key], depth: depth + 1, inSlyData: inSlyData || key === "sly_data" });
+        }
+      }
+    } else if (inSlyData) {
+      names.push(value);
     }
-  })(network);
-  return names;
+  }
+  return { names, limit: null };
 }
 
 function safeOrigin(url) {

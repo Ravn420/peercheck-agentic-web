@@ -57,7 +57,8 @@ Edited files. Each one has a line near its top saying that it was changed:
   what the visitor pays for. Time the visitor spends on a consent card, the confirmation
   dialog or the link prompt does not count against the message's 90 seconds, and they
   are shown one at a time. `engine.js` treats an `onConsent` answer other than "allow",
-  "always" or "decline", including no answer, as "decline", and logs a warning.
+  "always" or "decline", including a missing consent hook, as "decline"; unknown
+  hook answers are logged and treated as "decline".
   A link the visitor types into a link slot, or one saved from an earlier visit, must pass
   the published `peer_policy` of the network that asks for it before the runtime contacts
   that site, and it no longer allows its origin for the rest of the page. A saved link
@@ -145,7 +146,9 @@ Edited files. Each one has a line near its top saying that it was changed:
   visitor's. The name is decoded, so `my%20net` finds the network `my net`.
   It fetches a site's `agent-manifest.json` and network files with `credentials: "omit"`,
   so they go without cookies, as `engine.js` does for `links.json` and for the manifest it
-  reads to check a saved router.
+  reads to check a saved router. These artifact fetches use `redirect: "error"` and check
+  the final response origin before consuming content; redirects are refused rather than
+  contacting an unconsented destination.
 - `engine.js`, `ui.js` and `in-use-line.js` also support a publisher-funded router; see
   below.
 - `ui.js`, `cruse-render.js`, `discovered-actions.js`, `form-actions.js` and `sandbox.js`
@@ -154,6 +157,8 @@ Edited files. Each one has a line near its top saying that it was changed:
   also escapes the provider links, the theme's logo address and the log's event names.
 - `mcp.js` does not follow a redirect from an MCP server. The peer policy is checked on
   the server's listed URL only, so the call fails instead of reaching another origin.
+- `sandbox.js` fetches coded-tool bundles without credentials, rejects redirects and
+  checks the final response origin before reading or running source.
 - `actions.js`, `action-transport.js`, `runner.js`, `engine.js` and `ui.js` carry
   private context for site actions; see "Private context" below.
   `ui.js` also no longer sends nsdeploy's demo `backend_token` with every message.
@@ -245,3 +250,15 @@ nsdeploy plans to move to a runtime built on the neuro-san TS package (nsdeploy 
 That runtime has no `website_*` tools yet. Before a site switches to it, move the edits
 above to it and check that it offers those tools and runs a partner network on the
 caller's model and step limit.
+
+## PeerCheck local security hardening (2026-12-29)
+
+With the site owner's authorization, this project copy adds targeted changes to the
+runtime described above; it does not replace the vendored runtime wholesale. In
+`engine.js`, remote-origin consent declines when no consent UI hook is installed. In
+`remote.js`, manifest, network-file and `links.json` reads omit credentials, request
+`redirect: "error"`, and verify the final response origin before consuming content. In
+`sandbox.js`, coded-tool bundle reads apply the same redirect and origin checks before
+source is read or executed. These paths reject redirects rather than automatically
+contacting another destination; publishers must serve artifacts directly at their
+declared URLs. The Apache-2.0 license and upstream attribution remain applicable.

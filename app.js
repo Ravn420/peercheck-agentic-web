@@ -32,6 +32,7 @@ const $ = (id) => document.getElementById(id);
 const picker = $("sample-picker"), urlInput = $("peer-url"), verdictBox = $("verdict");
 const verdictSummary = $("verdict-summary");
 const checkButton = $("check-button"), checkStatus = $("check-status");
+const traceList = $("trace-list"), traceStatus = $("trace-status");
 const consentDialog = $("consent-dialog"), consentText = $("consent-text");
 const proceedDialog = $("proceed-dialog"), proceedText = $("proceed-text");
 let pendingConsent = null; // {typed, origin, baseUrl, redirectFrom?}
@@ -85,6 +86,26 @@ const pulse = (node) => animateIn(node, [{ opacity: 0.45 }, { opacity: 1 }]);
 /** Polite one-line announcement for screen readers (never dumps a subtree). */
 const announce = (message) => { verdictSummary.textContent = message; };
 const shareListText = (share) => (share.length ? labelList(share) : "nothing personal");
+
+const TRACE_STAGES = [
+  ["Discover peer", "Find the selected peer and its published entry point."],
+  ["Inspect capabilities", "Read the declared manifest and network artifacts only."],
+  ["Analyze request", "Extract the fields this task appears to ask for."],
+  ["Build counter-offer", "Apply deterministic least-privilege rules before any call."],
+  ["Human approval", "Wait for the visitor to choose what may proceed."],
+  ["Share reduced data", "If approved, release only the current reduced share list."],
+];
+function updateTrace(stage = -1, status = "Ready") {
+  if (!traceList) return;
+  traceList.replaceChildren(...TRACE_STAGES.map(([title, detail], index) => {
+    const item = el("li", `trace-step${index < stage ? " is-complete" : index === stage ? " is-current" : ""}`);
+    const dot = el("span", "trace-dot"); dot.setAttribute("aria-hidden", "true");
+    const copy = el("div"); copy.append(el("strong", null, title), el("span", null, detail));
+    item.append(dot, copy);
+    return item;
+  }));
+  if (traceStatus) traceStatus.textContent = status;
+}
 
 /** Any share-list or consent change revokes proceed consent + stored link. */
 const resetProceed = () => { clearProceedConsent(); clearStoredPeerLink(); };
@@ -259,6 +280,7 @@ function render(result, { focusHeading = false } = {}) {
   renderOfferSlip(result);
   mount("receipt");
   renderReceipt(result);
+  updateTrace(4, result.verdict === "BLOCK" ? "Approval stopped — nothing sent" : "Approval required");
   renderFindings(result);
   verdictBox.hidden = false;
   animateIn(verdictBox.querySelector(".verdict-hero"));
@@ -337,13 +359,15 @@ function renderReceipt(result, lists = currentShareLists(result)) {
   const receiptBox = $("receipt");
   if (!receiptBox) return;
   const { share, withheld } = lists;
+  const reducedCount = withheld.filter((entry) => entry.counter && share.includes(entry.counter)).length;
+  const exactSentCount = result.verdict === "BLOCK" ? 0 : result.asks.filter((field) => share.includes(field)).length;
   const receiptHead = el("div", "receipt-head");
-  receiptHead.append(el("h4", null, "Withheld-fields receipt"),
+  receiptHead.append(el("h4", null, "Final sharing receipt"),
     el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO DATA SENT ✓" : "◐ WITHHELD ✓"));
   const rows = [
     ["Peer", result.peerUrl || result.label],
     ["Verdict", result.displayState || result.verdict],
-    ["It asks for", result.asks.length ? labelList(result.asks) : "nothing personal found in its published files"],
+    ["Requested fields", result.asks.length ? labelList(result.asks) : "nothing personal found in its published files"],
     ["You would share", result.verdict === "BLOCK" ? "nothing — blocked" : shareListText(share)],
     ["Withheld", withheld.length
       ? withheld.map((w) => w.counter
@@ -351,6 +375,7 @@ function renderReceipt(result, lists = currentShareLists(result)) {
           : `${fieldLabel(w.field)}${w.byVisitor ? " (your toggle)" : ""}`).join("; ")
       : "nothing"],
     ["Blocked outright", result.blocked.length ? labelList(result.blocked) : "nothing"],
+    ["Reduced vs exact", `${reducedCount} reduced answer${reducedCount === 1 ? "" : "s"}; ${exactSentCount} exact value${exactSentCount === 1 ? "" : "s"} as asked sent`],
     ["Origins contacted", result.originsContacted.join(", ") || "none"],
     ["Consent log (requests this page made)", consentLog.length ? consentLog.join(" · ") : "none recorded"],
     ["Checked at", result.checkedAt],
@@ -361,6 +386,9 @@ function renderReceipt(result, lists = currentShareLists(result)) {
       const head = el("th", null, name); head.scope = "row";
       return [head, el("td", name.startsWith("Fingerprint") ? "mono" : null, value)];
     })),
+    el("p", "synthetic-label", result.synthetic
+      ? "Synthetic rehearsal receipt — values are labelled examples, self-declared and unverified."
+      : "Receipt from the published peer artifacts checked; files could change between rehearsal and call."),
     el("p", "note", result.receipt.toctou));
 }
 
@@ -412,10 +440,13 @@ function renderProceed(result, lists = null) {
 
 // --- Running checks ---------------------------------------------------------------
 async function checkSample({ focusHeading = false } = {}) {
+  updateTrace(0, "Discovering synthetic peer");
   setBusy(true, "Fetching the bundled sample from this site and running deterministic checks…");
   try {
+    updateTrace(1, "Inspecting published capabilities");
     const run = await runSampleCheck(state.pickedSample);
     if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); return; }
+    updateTrace(2, "Analyzing the request");
     logConsent(`synthetic sample rehearsed same-origin (${state.pickedSample}); 0 external requests`);
     recordResult(run.result, { peerUrl: run.peerUrl, sample: state.pickedSample, origin: run.result.origin, checkConsent: "sample" });
     clearStoredPeerLink();
@@ -423,18 +454,22 @@ async function checkSample({ focusHeading = false } = {}) {
     setBusy(false, `Checked ${run.result.label}: ${run.result.verdict}. Nothing outside this site was contacted.`);
   } catch (error) {
     showMessage(`Sample check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
+    updateTrace(-1, "Could not complete — nothing sent");
     setBusy(false, "");
   }
 }
 
 async function checkTyped(typed, origin) {
+  updateTrace(0, "Discovering peer origin");
   setBusy(true, `Contacting ${origin} for its agent-manifest.json and network file only…`);
   try {
+    updateTrace(1, "Inspecting published capabilities");
     const run = await runUrlCheck(typed, {
       pageOrigin: location.origin,
       consent: { origin, allowed: true },
     });
     if (!run.ok) { showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); setBusy(false, ""); return; }
+    updateTrace(2, "Analyzing the request");
     logConsent(`consented GET of agent files from ${run.origin}`);
     recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
     clearStoredPeerLink();
@@ -454,6 +489,7 @@ async function checkTyped(typed, origin) {
     setBusy(false, `Checked ${origin}: ${run.result.verdict}. Origins contacted: ${run.result.originsContacted.join(", ")}.`);
   } catch (error) {
     showMessage(`Check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
+    updateTrace(-1, "Could not complete — nothing sent");
     setBusy(false, "");
   }
 }
@@ -531,6 +567,7 @@ $("proceed-allow").addEventListener("click", () => {
   if (result && recordProceedConsent(result.id, true)) {
     clearStoredPeerLink(); // force the runtime through supplyPeer + its consent card
     renderProceed(result);
+    updateTrace(5, "Reduced share released after approval");
     setBusy(false, "Proceed consent recorded for this result. Ask the guide in chat to call the peer once.");
   }
 });
@@ -714,6 +751,12 @@ function openPartnerDialog(result) {
 }
 
 // --- Judge tour (3 stops, real controls) + land mid-rehearsal -------------------------
+$("demo-button").addEventListener("click", () => {
+  markTourStep(1);
+  pickSample("good-peer");
+  updateTrace(0, "Starting 60-second Maya demo");
+  void checkSample({ focusHeading: true }).then(() => scrollTo(verdictBox));
+});
 $("tour-1").addEventListener("click", () => {
   markTourStep(1);
   pickSample("good-peer");

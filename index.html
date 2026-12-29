@@ -29,6 +29,8 @@
         <h1>Practice saying no to an agent.</h1>
         <div class="tour" aria-label="Judge tour, three stops">
           <p class="tour-title">45-second tour</p>
+          <button type="button" id="demo-button" class="demo-button">Try the 60-second demo</button>
+          <p class="note demo-note">Runs Maya’s labelled synthetic enquiry through the real rehearsal controls. No external site is contacted.</p>
           <ol>
             <li><button type="button" class="secondary" id="tour-1">1 · Rehearse Maya</button></li>
             <li><button type="button" class="secondary" id="tour-2">2 · Accept less</button></li>
@@ -65,7 +67,28 @@
         <button id="check-button" type="button">2. Rehearse before sharing</button>
         <p id="check-status" role="status" aria-live="polite"></p>
         <p id="verdict-summary" class="sr-only" aria-live="polite"></p>
+        <section id="agent-trace" class="agent-trace" aria-labelledby="agent-trace-heading" aria-live="polite">
+          <div class="trace-head"><div><p class="eyebrow">◌ AGENT ACTIVITY</p><h3 id="agent-trace-heading">What PeerCheck is doing</h3></div><span id="trace-status" class="trace-status">Ready</span></div>
+          <ol id="trace-list" class="trace-list">
+            <li class="trace-step is-current"><span class="trace-dot" aria-hidden="true"></span><div><strong>Ready to discover a peer</strong><span>Choose Maya’s synthetic sample or paste an agent site URL.</span></div></li>
+          </ol>
+          <p class="note trace-note">This trace describes the page’s gated workflow. The deterministic checker decides the verdict; the assistant can explain it but cannot bypass approval.</p>
+        </section>
         <div id="verdict" hidden aria-label="Rehearsal result"></div>
+      </section>
+
+      <section id="agent-details" class="agent-details" aria-labelledby="agent-details-heading">
+        <p class="eyebrow">◌ NETWORK MANIFEST</p>
+        <h2 id="agent-details-heading">Agent details &amp; interoperability</h2>
+        <p>PeerCheck is a static, browser-local agent site. Other agents can read the published manifest and network files, while the page keeps peer contact behind deterministic checks and human approval.</p>
+        <details>
+          <summary>View public manifest and runtime details</summary>
+          <div class="details-grid">
+            <div><h3>Public artifacts</h3><dl><dt>Manifest URL</dt><dd><a href="agent-manifest.json">agent-manifest.json</a></dd><dt>Networks</dt><dd><span class="mono">peercheck</span> · <span class="mono">peercheck_peer</span></dd><dt>Linking</dt><dd>Browser-local <span class="mono">nsdeploy-link/v1</span>; no imported peers.</dd></dl></div>
+            <div><h3>Runtime</h3><dl><dt>Status</dt><dd id="runtime-status" role="status" aria-live="polite">Loading self-contained browser runtime…</dd><dt>Agents</dt><dd><span class="mono">peercheck_guide</span> · <span class="mono">peercheck_vetter</span> · <span class="mono">risk_analyst</span> · <span class="mono">handshake_pilot</span></dd><dt>Actions</dt><dd><span class="mono">get_peercheck_state</span> · <span class="mono">check_peer</span> · <span class="mono">explain_verdict</span></dd></dl></div>
+          </div>
+          <p class="note">Interoperability wording: the published artifacts use the Agentic Web manifest/network shape and declare read-only actions. A public MCP facade is not claimed; this static bundle exposes browser-local runtime actions instead.</p>
+        </details>
       </section>
 
       <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
