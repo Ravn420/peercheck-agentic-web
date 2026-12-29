@@ -104,7 +104,7 @@ class SiteActions {
     });
     readAction({
       name: "explain_verdict",
-      description: "Explain the last PeerCheck verdict in plain English, including what was withheld and the receipt fingerprint. Call after website_check_peer. Contacts nothing.",
+      description: "Explain the last PeerCheck verdict in plain English, including what was withheld and the receipt fingerprint. Call after check_peer (exposed to agents as website_check_peer). Contacts nothing.",
       execute: () => ({
         ok: true,
         explanation: explainVerdict(state.lastResult),

@@ -24,7 +24,12 @@ export class ToolSandbox {
     if (!url) throw new Error("coded tool requested but no bundle URL is configured");
     const cacheKey = integrity ? `${url}#${integrity}` : url;
     if (this.bundles.has(cacheKey)) return this.bundles.get(cacheKey);
-    const resp = await fetch(url);
+    const requestedOrigin = new URL(url).origin;
+    const resp = await fetch(url, { credentials: "omit", redirect: "error" });
+    const finalUrl = resp.url || url;
+    if (new URL(finalUrl).origin !== requestedOrigin) {
+      throw new Error(`cross-origin redirect refused for coded-tool bundle ${url}`);
+    }
     if (!resp.ok) throw new Error(`failed to fetch coded-tool bundle ${url}: ${resp.status}`);
     const code = await resp.text();
     assertNoExternalImports(code, url);

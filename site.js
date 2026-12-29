@@ -18,6 +18,7 @@ export class AssistantMount {
 
   static async start() {
     const status = document.querySelector("#assistant-status");
+    const runtimeStatus = document.querySelector("#runtime-status");
     const setStatus = (text) => { if (status) status.textContent = text; };
     const siteBase = new URL("./", import.meta.url).href;
     try {
@@ -34,9 +35,11 @@ export class AssistantMount {
       booted.engine.onLinkRequired = AssistantMount.supplyPeer;
       clearStoredPeerLink(booted.engine);
       setStatus("Assistant connected. No key needed for the demo; add your own in AI model settings for a real model.");
+      if (runtimeStatus) runtimeStatus.textContent = "Connected — self-contained browser runtime; mock demo available, no key required.";
       return booted.engine;
     } catch (error) {
       setStatus("The assistant could not load. You can still use the rehearsal on this page directly.");
+      if (runtimeStatus) runtimeStatus.textContent = "Unavailable — direct rehearsal still works; no peer contact was made.";
       console.error("Assistant startup failed", error);
       return null;
     }
