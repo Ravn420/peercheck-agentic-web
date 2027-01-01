@@ -961,6 +961,12 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("inspector window matches dark theme with white text",
     stylesCss.includes("#agent-app .ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff") &&
     stylesCss.includes("#agent-app .ns-modal-card pre{background:var(--input-bg);color:#fff"));
+  ok("P0 modal overscroll contained and taps skip double-tap zoom",
+    stylesCss.includes("#agent-app .ns-modal{overscroll-behavior:contain}") &&
+    stylesCss.includes("#agent-app .ns-modal-card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}") &&
+    stylesCss.includes('button,a,input,select,textarea,summary,label,[role="button"]{touch-action:manipulation}') &&
+    stylesCss.includes("body{-webkit-tap-highlight-color:transparent}") &&
+    readText("runtime/ui.js").split("overscroll-behavior:contain").length === 3);
   ok("animated flow visualisation represents each function stage",
     indexHtml.includes("flow-viz") && indexHtml.includes("flow-packet") &&
     stylesCss.includes("@keyframes flow-travel") && stylesCss.includes("@keyframes trace-ping") &&
