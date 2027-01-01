@@ -444,15 +444,15 @@ footer p strong{color:var(--ink)}
 @media (max-width:640px){.details-grid{grid-template-columns:1fr}.trace-head{display:grid}.trace-status{justify-self:start}}
 
 /* Agent inspector / consent windows: match the dark site theme, white text */
-.ns-modal{background:rgb(3 8 12/.72)}
-.ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff;border:1px solid var(--line-strong);box-shadow:0 12px 40px rgb(0 0 0/.55),0 0 24px rgb(var(--cyan-rgb)/.12)}
-.ns-modal-card h4{color:#fff}
-.ns-modal-card .ns-mrole{color:var(--muted)}
-.ns-modal-card h5{color:var(--cyan)}
-.ns-modal-card pre{background:var(--input-bg);color:#fff;border:1px solid var(--line)}
-.ns-mact{background:var(--panel-2);color:#fff;border-left-color:var(--cyan)}
-.ns-modal-close{color:#fff;background:var(--panel-2);border:1px solid var(--line-strong);border-radius:8px;width:36px;height:36px}
-.ns-modal-close:hover{border-color:var(--cyan);color:var(--cyan-bright)}
-.ns-consent{background:linear-gradient(180deg,var(--panel-2),var(--panel));border-color:var(--amber);color:#fff}
-.ns-consent-sub{color:var(--muted)}
-.ns-consent-req{color:#fff}
+#agent-app .ns-modal{background:rgb(3 8 12/.72)}
+#agent-app .ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff;border:1px solid var(--line-strong);box-shadow:0 12px 40px rgb(0 0 0/.55),0 0 24px rgb(var(--cyan-rgb)/.12)}
+#agent-app .ns-modal-card h4{color:#fff}
+#agent-app .ns-modal-card .ns-mrole{color:var(--muted)}
+#agent-app .ns-modal-card h5{color:var(--cyan)}
+#agent-app .ns-modal-card pre{background:var(--input-bg);color:#fff;border:1px solid var(--line)}
+#agent-app .ns-mact{background:var(--panel-2);color:#fff;border-left-color:var(--cyan)}
+#agent-app .ns-modal-close{color:#fff;background:var(--panel-2);border:1px solid var(--line-strong);border-radius:8px;width:36px;height:36px}
+#agent-app .ns-modal-close:hover{border-color:var(--cyan);color:var(--cyan-bright)}
+#agent-app .ns-consent{background:linear-gradient(180deg,var(--panel-2),var(--panel));border-color:var(--amber);color:#fff}
+#agent-app .ns-consent-sub{color:var(--muted)}
+#agent-app .ns-consent-req{color:#fff}
