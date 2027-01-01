@@ -1014,3 +1014,58 @@ body::before{background:
   .neg-flow-label-right{max-width:56%}
   .trust-strip{font-size:.95rem}
 }
+
+/* Fidelity round 4 (2027-01-02, Jay approved): node glow + beam polish.
+   Radial glow only behind PeerCheck (no rectangular box), curved
+   luminous arc beams, slightly stronger grid/glow. CSS only; packet
+   cap, counts, consent and honesty text untouched. */
+body{background:
+  radial-gradient(900px 560px at 88% 18%,rgb(34 211 238/.17),transparent 62%),
+  radial-gradient(760px 520px at -8% 88%,rgb(14 116 233/.2),transparent 62%),
+  radial-gradient(620px 420px at 55% -10%,rgb(34 211 238/.11),transparent 60%),
+  var(--bg)}
+body::before{background:
+  linear-gradient(rgb(125 211 252/.16) 1px,transparent 1px),
+  linear-gradient(90deg,rgb(125 211 252/.16) 1px,transparent 1px);background-size:72px 72px}
+/* PeerCheck node: circular radial glow, never a rectangle */
+.neg-node{position:relative;background:none;box-shadow:none}
+.neg-node>*{position:relative;z-index:1}
+.neg-node.is-active::before{content:"";position:absolute;left:50%;top:34px;
+  width:210px;height:210px;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,rgb(34 211 238/.36) 0,rgb(34 211 238/.17) 38%,
+    rgb(34 211 238/.05) 58%,transparent 70%);pointer-events:none}
+.neg-node.is-active .neg-node-icon{box-shadow:0 0 0 5px rgb(34 211 238/.12),
+  0 0 0 6.5px rgb(103 232 249/.5),0 0 48px rgb(34 211 238/.65),
+  inset 0 0 26px rgb(34 211 238/.3)}
+/* Beams: curved luminous arcs (ellipse top edge), packet dot rides apex */
+.neg-beam{height:28px;margin-top:20px;background:none;box-shadow:none;overflow:visible}
+.neg-beam::before{content:"";position:absolute;left:-18%;right:-18%;top:5px;height:50px;
+  border-top:3px solid rgb(165 243 252/.95);border-radius:50%;
+  filter:drop-shadow(0 0 5px rgb(34 211 238/.95)) drop-shadow(0 0 15px rgb(34 211 238/.5))}
+.neg-beam[data-beam="peercheck-peer"]::before{opacity:.72}
+.neg-flow[data-stage="contacting"] .neg-beam[data-beam="peercheck-peer"]::before{opacity:1}
+.neg-fill{background:transparent}
+.neg-beam::after{top:5px;left:50%;width:10px;height:10px;
+  box-shadow:0 0 16px 5px rgb(34 211 238/.85)}
+/* Withheld row: tighter so it sits cleaner (text unchanged) */
+.neg-withheld-row{padding-inline:16px}
+.neg-withheld{font-size:.9rem;letter-spacing:-.01em}
+.neg-review summary{font-size:.92rem}
+/* Trust strip: wider middle column so each item holds one line */
+@media (min-width:760px){
+  .trust-strip{grid-template-columns:1fr 1.55fr 1fr}
+  .trust-strip li{white-space:nowrap}
+}
+@media (max-width:639px){
+  .neg-node.is-active::before{width:150px;height:150px;top:29px}
+  .neg-beam{height:24px;margin-top:17px}
+  .neg-beam::before{left:-25%;right:-25%;top:6px;height:40px;border-top-width:2.5px}
+  .neg-beam::after{top:6px;width:8px;height:8px}
+  .neg-withheld{font-size:.88rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .neg-beam::before{filter:none}
+  .neg-node.is-active::before{background:radial-gradient(circle,
+    rgb(34 211 238/.22) 0,transparent 68%)}
+}
+

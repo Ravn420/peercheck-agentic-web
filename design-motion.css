@@ -14,7 +14,10 @@
 [data-pc-motion][data-pc-approved="false"] [data-pc-packet]{background:#F59E0B;
   box-shadow:0 0 0 4px rgb(245 158 11/.18),0 0 18px rgb(245 158 11/.55)}
 [data-pc-motion] [data-pc-node]{transition:box-shadow 240ms ease,border-color 240ms ease}
-[data-pc-motion] [data-pc-node].pc-node-active{border-color:#22D3EE;
+[data-pc-motion] [data-pc-node].pc-node-active{border-color:#22D3EE}
+/* Pulse the circular icon only: a box-shadow on the node div itself
+   renders as a faint rectangle behind the node + labels. */
+[data-pc-motion] [data-pc-node].pc-node-active .neg-node-icon{
   animation:pc-node-pulse 1.6s ease-in-out infinite}
 @keyframes pc-node-pulse{0%,100%{box-shadow:0 0 0 0 rgb(34 211 238/.35)}
   50%{box-shadow:0 0 0 8px rgb(34 211 238/0)}}
@@ -32,13 +35,13 @@
   [data-pc-motion] [data-pc-beam-fill],
   [data-pc-motion] [data-pc-packet],
   [data-pc-motion] [data-pc-node]{transition:none!important}
-  [data-pc-motion] [data-pc-node].pc-node-active,
+  [data-pc-motion] [data-pc-node].pc-node-active .neg-node-icon,
   [data-pc-motion] [data-pc-verdict-card].pc-verdict-enter,
   [data-pc-motion] [data-pc-receipt].pc-receipt-stamp-in{animation:none!important}
 }
 [data-pc-motion].pc-reduced-motion [data-pc-beam-fill],
 [data-pc-motion].pc-reduced-motion [data-pc-packet],
 [data-pc-motion].pc-reduced-motion [data-pc-node]{transition:none!important}
-[data-pc-motion].pc-reduced-motion [data-pc-node].pc-node-active,
+[data-pc-motion].pc-reduced-motion [data-pc-node].pc-node-active .neg-node-icon,
 [data-pc-motion].pc-reduced-motion [data-pc-verdict-card].pc-verdict-enter,
 [data-pc-motion].pc-reduced-motion [data-pc-receipt].pc-receipt-stamp-in{animation:none!important}

@@ -1621,5 +1621,28 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     readText("_headers").includes("frame-ancestors 'none'"));
 }
 
+// --- fidelity round 4: node glow + curved beam polish ----------------------
+{
+  const stylesCss = readText("styles.css");
+  const motionCss = readText("design-motion.css");
+  ok("polish: PeerCheck glow is radial circle, no rectangular node box",
+    stylesCss.includes("Fidelity round 4") &&
+    stylesCss.includes(".neg-node.is-active::before") &&
+    stylesCss.includes("radial-gradient(circle,rgb(34 211 238/.36)") &&
+    stylesCss.includes(".neg-node{position:relative;background:none;box-shadow:none}"));
+  ok("polish: pulse animates circular icon only, never node div shadow",
+    motionCss.includes("[data-pc-node].pc-node-active .neg-node-icon") &&
+    !/\[data-pc-node\]\.pc-node-active\{[^}]*animation/.test(motionCss) &&
+    motionCss.includes("pc-node-active .neg-node-icon,\n  [data-pc-motion] [data-pc-verdict-card]"));
+  ok("polish: beam is curved luminous arc, peer arc dimmed pre-contact",
+    stylesCss.includes(".neg-beam::before") &&
+    stylesCss.includes("border-top:3px solid rgb(165 243 252/.95);border-radius:50%") &&
+    stylesCss.includes('.neg-beam[data-beam="peercheck-peer"]::before{opacity:.72}') &&
+    stylesCss.includes('.neg-flow[data-stage="contacting"] .neg-beam[data-beam="peercheck-peer"]::before{opacity:1}'));
+  ok("polish: reduced-motion stills arc glow; trust strip one-line columns",
+    stylesCss.includes(".neg-beam::before{filter:none}") &&
+    stylesCss.includes("grid-template-columns:1fr 1.55fr 1fr"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
