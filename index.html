@@ -21,41 +21,46 @@
   <body>
     <a class="skip-link" href="#rehearse">Skip to rehearsal</a>
     <header class="site-nav">
-      <a class="brand" href="#top" aria-label="PeerCheck home"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck</span></a>
-      <nav aria-label="Main"><a href="#rehearse">Demo</a> <a data-modal-target="assistant" href="#assistant">Ask PeerCheck</a> <a data-modal-target="how" href="#how">How it works</a> <a href="#verdict">Receipts</a></nav>
-      <button type="button" id="nav-ai-settings" class="secondary nav-settings" data-action="open-ai-settings">⚙ AI model settings</button>
+      <a class="brand" href="#top" aria-label="PeerCheck home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 3 42 10v13c0 11-7.5 18.5-18 22C13.5 41.5 6 34 6 23V10L24 3Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m15 24 6 6L34 16" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>PeerCheck</span></a>
+      <nav aria-label="Main"><a href="#rehearse">Demo</a> <a data-modal-target="how" href="#how">How it works</a> <a href="#verdict">Receipts</a></nav>
+      <button type="button" id="nav-ai-settings" class="secondary nav-settings" data-action="open-ai-settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.4" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2.4" stroke="currentColor" stroke-width="2"/></svg> AI model settings</button>
     </header>
     <main id="top">
       <section class="intro hero" aria-labelledby="hero-heading">
        <div class="hero-copy">
-        <p class="eyebrow">CONSENT LAYER FOR AGENT-TO-AGENT</p>
-        <h1 id="hero-heading">Practice saying <span class="hero-no">no</span> to an agent.</h1>
-        <p class="hero-sub"><strong>Not a verdict on a site. A counter-offer on an ask.</strong></p>
+        <p class="eyebrow hero-eyebrow">CONSENT LAYER FOR AGENT-TO-AGENT</p>
+        <h1 id="hero-heading">Practice saying <span class="hero-no">no</span> to an agent<span class="hero-dot">.</span></h1>
+        <p class="hero-sub"><strong>Not a verdict on a site.<br>A counter-offer on an ask.</strong></p>
         <div class="hero-ctas">
-          <button type="button" id="hero-guided-run" data-action="start-guided-run" data-guided-start>Start guided run</button>
-          <a class="hero-ghost" href="#rehearse" id="hero-check-real" data-action="check-real-site" data-guided-real-site>Check a real site</a>
+          <button type="button" id="hero-guided-run" data-action="start-guided-run" data-guided-start>Start guided run <span aria-hidden="true">→</span></button>
+          <a class="hero-ghost" href="#rehearse" id="hero-check-real" data-action="check-real-site" data-guided-real-site><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9Z" stroke="currentColor" stroke-width="1.8"/></svg> Check a real site</a>
         </div>
-        <p class="hero-microline">No data sent yet · You approve every ask</p>
+        <p class="hero-microline"><span class="micro-check" aria-hidden="true">✓</span> No data sent yet &nbsp;·&nbsp; You approve every ask &nbsp;·&nbsp; Runs in seconds</p>
         <p id="guided-step-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
        </div>
        <article class="neg-card" id="negotiation-card" data-state="sample" data-verdict="ALLOW-LESS" data-pc-motion data-pc-verdict-card data-pc-stage="verdict" data-pc-approved="false" aria-labelledby="neg-card-heading">
         <div class="neg-card-head">
-          <div><p class="eyebrow">LIVE NEGOTIATION</p><h2 id="neg-card-heading" data-neg="peer-label">Maya&rsquo;s rental enquiry <span class="neg-sample-label">(labelled synthetic sample)</span></h2></div>
-          <span class="neg-status" id="neg-status" role="status" data-neg="status" data-neg-status>Counter-offer ready — not sent</span>
+          <p class="eyebrow neg-live"><span class="live-dot" aria-hidden="true"></span>LIVE NEGOTIATION</p>
+          <span class="neg-ready" data-neg-ready><span class="ready-dot" aria-hidden="true"></span><span data-neg-ready-text>Ready to review</span></span>
         </div>
+        <div class="neg-flow-wrap">
+         <p class="neg-flow-label neg-flow-label-left" data-neg="asked-label"><span data-neg="asked-count" data-neg-count="asked">7</span> fields asked</p>
+         <p class="neg-flow-label neg-flow-label-right" id="neg-status" role="status" data-neg="status" data-neg-status>Counter-offer ready — not sent</p>
         <div class="neg-flow" data-neg="flow" data-neg-flow data-stage="verdict" aria-hidden="true">
           <div class="pc-beam-track" data-pc-beam><span data-pc-beam-fill></span><span data-pc-packet></span></div>
-          <div class="neg-node" data-node="you" data-pc-node="you"><span class="neg-node-icon">◉</span><span>You</span></div>
+          <div class="neg-node" data-node="you" data-pc-node="you"><span class="neg-node-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="neg-node-name">You</span><span class="neg-node-sub">Your AI agent</span></div>
           <div class="neg-beam" data-beam="you-peercheck"><span class="neg-fill"></span><span class="neg-packet"></span></div>
-          <div class="neg-node is-active" data-node="peercheck" data-pc-node="peercheck"><span class="neg-node-icon">◐</span><span>PeerCheck</span></div>
+          <div class="neg-node is-active" data-node="peercheck" data-pc-node="peercheck"><span class="neg-node-icon neg-node-shield"><svg viewBox="0 0 48 48" fill="none"><path d="M24 3 42 10v13c0 11-7.5 18.5-18 22C13.5 41.5 6 34 6 23V10L24 3Z" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/><path d="m15 24 6 6L34 16" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="neg-node-name">PeerCheck</span><span class="neg-node-sub neg-node-sub-cyan">Counter-offer layer</span></div>
           <div class="neg-beam" data-beam="peercheck-peer"><span class="neg-fill"></span><span class="neg-packet"></span></div>
-          <div class="neg-node" data-node="peer" data-pc-node="peer"><span class="neg-node-icon">⬡</span><span data-neg="peer-name">Peer site</span></div>
+          <div class="neg-node" data-node="peer" data-pc-node="peer"><span class="neg-node-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9Z" stroke="currentColor" stroke-width="1.7"/></svg></span><span class="neg-node-name" data-neg="peer-name">Peer site</span><span class="neg-node-sub">their agent</span></div>
         </div>
-        <p class="neg-asked" data-neg="asked-label"><span data-neg="asked-count" data-neg-count="asked">7</span> fields asked</p>
+        </div>
+        <div class="neg-slip">
+        <div class="neg-slip-head"><span class="neg-slip-title">Offer slip</span><h2 id="neg-card-heading" data-neg="peer-label">Maya&rsquo;s rental enquiry <span class="neg-sample-label">(labelled synthetic sample)</span></h2></div>
         <div class="neg-pills" role="status" aria-label="Verdict status">
-          <span class="neg-pill pill-allow" data-verdict-pill="ALLOW" data-neg-pill="ALLOW">● ALLOW</span>
-          <span class="neg-pill pill-less is-selected" aria-current="true" data-verdict-pill="ALLOW-LESS" data-neg-pill="ALLOW-LESS">◐ ALLOW-LESS</span>
-          <span class="neg-pill pill-block" data-verdict-pill="BLOCK" data-neg-pill="BLOCK">⬣ BLOCK</span>
+          <span class="neg-pill pill-allow" data-verdict-pill="ALLOW" data-neg-pill="ALLOW">✓ ALLOW</span>
+          <span class="neg-pill pill-less is-selected" aria-current="true" data-verdict-pill="ALLOW-LESS" data-neg-pill="ALLOW-LESS">⚖ ALLOW-LESS <span class="pill-check" aria-hidden="true">✓</span></span>
+          <span class="neg-pill pill-block" data-verdict-pill="BLOCK" data-neg-pill="BLOCK">⊗ BLOCK</span>
         </div>
         <dl class="neg-stats" aria-label="Negotiation counts">
           <div><dt>Asked</dt><dd data-neg="stat-asked" data-neg-count="asked">7</dd></div>
@@ -63,17 +68,21 @@
           <div><dt>Withheld</dt><dd data-neg="stat-withheld" data-neg-count="withheld">2</dd></div>
           <div><dt>Exact offered</dt><dd data-neg="stat-exact" data-neg-count="exact">0</dd></div>
         </dl>
+        <div class="neg-withheld-row">
         <p class="neg-withheld" data-neg="withheld-line" data-neg-withheld>Withheld — never sent: mobile phone number · live precise location (GPS)</p>
-        <p class="sr-only">Verdict: <span data-neg-verdict>ALLOW-LESS</span></p>
-        <div data-pc-receipt aria-label="Receipt summary"></div>
         <details class="neg-review" id="hero-review-details">
-          <summary>Review details</summary>
+          <summary>Review details <span aria-hidden="true">→</span></summary>
           <div data-neg="review-rows">
             <p><strong>Reduced answers offered:</strong> age band · suburb · relay address · first name · income band</p>
             <p><strong>Withheld:</strong> mobile phone number · live precise location (GPS)</p>
             <p class="note">Sample values shown until a real check runs; this card then reflects that check&rsquo;s actual state. Nothing is sent before your approval.</p>
           </div>
         </details>
+        </div>
+        </div>
+        <p class="neg-foot" data-neg-foot>Nothing sent until you approve</p>
+        <p class="sr-only">Verdict: <span data-neg-verdict>ALLOW-LESS</span></p>
+        <div data-pc-receipt aria-label="Receipt summary"></div>
        </article>
       </section>
       <ul class="trust-strip" aria-label="Trust basics">

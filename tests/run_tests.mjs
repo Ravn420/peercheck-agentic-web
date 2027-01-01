@@ -32,7 +32,7 @@ const indexText = readText("index.html");
 ok("desktop GUI uses compact two-column layout", /@media\s*\(min-width:900px\)[\s\S]*main\s*\{[^}]*display:grid/.test(stylesText));
 ok("verdict includes plain-language decision summary", /decision-summary/.test(appText) && /Share less than requested/.test(appText));
 ok("synthetic sample cards expose outcome labels", /sample-outcome/.test(appText) && /UNREADABLE/.test(appText) && /BLOCK/.test(appText));
-ok("secondary material uses native modal surfaces", /<dialog[^>]+id="assistant"/.test(indexText) && /<dialog[^>]+id="agent-details"/.test(indexText) && /data-modal-target="assistant"/.test(indexText));
+ok("secondary material uses native modal surfaces, nav matches target (no Ask PeerCheck link)", /<dialog[^>]+id="assistant"/.test(indexText) && /<dialog[^>]+id="agent-details"/.test(indexText) && !/>Ask PeerCheck<\/a>/.test(indexText) && /data-modal-target="how"/.test(indexText));
 ok("modal triggers have keyboard-safe close controls", /class="modal-close"/.test(indexText) && /modalTriggers/.test(appText) && /closeModal/.test(appText));
 ok("all native dialogs share the animated modal surface", (indexText.match(/<dialog\b[^>]*class="[^"]*\bmodal-dialog\b[^"]*"/g) || []).length === 6);
 ok("workflow and utility dialogs use one open/close lifecycle", (appText.match(/\.showModal\(/g) || []).length === 1 && (appText.match(/\.close\(/g) || []).length === 1 && /dialog\.addEventListener\("close"/.test(appText));
@@ -1564,6 +1564,16 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.includes("<strong>Withheld:</strong> mobile phone number · live precise location (GPS)") &&
     !indexHtml.includes("Withheld — never sent: exact date of birth") &&
     appJs.includes('names.map(fieldLabel).join(" · ")'));
+  ok("fidelity: hero matches target picture structure (offer slip, ready pill, flow labels)",
+    indexHtml.includes('class="neg-slip"') && indexHtml.includes("Offer slip") &&
+    indexHtml.includes("data-neg-ready-text") && indexHtml.includes("Ready to review") &&
+    indexHtml.includes("Counter-offer ready — not sent") &&
+    indexHtml.includes("Nothing sent until you approve") &&
+    stylesCss.includes("Visual fidelity redo"));
+  ok("fidelity: labelled synthetic auto-check on load, counts from real result",
+    appJs.includes("void checkSample();") &&
+    appJs.includes("0 external requests") &&
+    appJs.includes("[data-neg-ready-text]"));
   const partnerJs = readText("partner/partner.js");
   const negotiateJs = readText("peercheck-negotiate.js");
   ok("integration: counts line aligned across negotiate/fixture/index/partner",
@@ -1598,10 +1608,11 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     guiState.includes("pendingCheck") && guiState.includes("awaitingResult"));
   ok("gui: guided result cannot jump past consent",
     appJs.includes("!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom"));
-  ok("gui: honest ready initial state, no auto-run on load",
-    appJs.includes("Ready — no check run yet") &&
+  ok("gui: cold load auto-runs labelled synthetic sample only (0 external)",
+    /Land mid-rehearsal: auto-run[\s\S]{0,400}void checkSample\(\);/.test(appJs) &&
+    appJs.includes("0 external requests") &&
     appJs.includes('"Not checked yet"') &&
-    !/Land mid-rehearsal[\s\S]{0,200}void checkSample\(\)/.test(appJs));
+    !appJs.includes("Honest cold load"));
   ok("gui: vented label removed, withheld chips kept",
     !appJs.includes('"vented"') && appJs.includes("vented-chips"));
   ok("gui: remediation preserved (share filter + cross-origin refusal)",

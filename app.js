@@ -1054,7 +1054,7 @@ function updateNegotiationCard(result = state.lastResult) {
     if (synthetic) n.append(el("span", "neg-sample-label", "(labelled synthetic sample)"));
   });
   document.querySelectorAll('[data-neg="peer-name"]').forEach((n) => {
-    n.textContent = !result || result.synthetic ? "Synthetic peer" : (peerHost || "Peer site");
+    n.textContent = "Peer site";
   });
   document.querySelectorAll("[data-neg-verdict]").forEach((n) => {
     n.textContent = verdict || "Not checked yet";
@@ -1083,6 +1083,16 @@ function updateNegotiationCard(result = state.lastResult) {
       : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped — nothing sent · no approval needed"
       : state.binding?.proceedConsent ? "Approved — peer released to the pilot"
       : "Counter-offer ready — not sent";
+  });
+  document.querySelectorAll("[data-neg-ready-text]").forEach((n) => {
+    n.textContent = !result ? "Ready to check"
+      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped"
+      : state.binding?.proceedConsent ? "Approved" : "Ready to review";
+  });
+  document.querySelectorAll("[data-neg-foot]").forEach((n) => {
+    n.textContent = state.binding?.proceedConsent
+      ? "Approved by you — contact still asks before calling"
+      : "Nothing sent until you approve";
   });
   document.querySelectorAll('[data-neg="review-rows"]').forEach((n) => {
     if (!result) {
@@ -1605,13 +1615,10 @@ new MutationObserver(() => {
   crossingCapture.crossed = true;
   motionStage(replied ? "done" : "ask", true);
 }).observe($("agent-app"), { childList: true, subtree: true });
-// Honest cold load: empty ready state, NO auto-run. The hero card shows
-// the picked labelled synthetic sample as ready (no verdict, no counts,
-// no pill selected) until the visitor runs a check — so there is no
-// pre-populated verdict and no UNREADABLE/BLOCK flash or race on load.
-// Maya's 7/5/2/0 appears only from a real result via resultCounts.
+// Land mid-rehearsal: auto-run the picked LABELLED SYNTHETIC sample
+// (same-origin bundled files, 0 external requests, no consent needed,
+// nothing sent) so the hero card shows that real checked counter-offer
+// — Maya 7/5/2/0 from resultCounts, never hard-coded. Real sites still
+// require explicit consent; guided run re-checks from its consent step.
 updateNegotiationCard();
-updateTrace(-1, "Ready — no check run yet · nothing sent");
-checkStatus.textContent =
-  "Ready — labelled synthetic sample selected. Nothing sent yet; "
-  + "start the guided run or rehearse to see the counter-offer.";
+void checkSample();
