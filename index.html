@@ -19,12 +19,19 @@
     <script type="module" src="site.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#rehearse">Skip to rehearsal</a>
+    <a class="skip-link" href="#demo">Skip to demo</a>
     <header class="site-nav">
       <a class="brand" href="#top" aria-label="PeerCheck home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 3 42 10v13c0 11-7.5 18.5-18 22C13.5 41.5 6 34 6 23V10L24 3Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="m15 24 6 6L34 16" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>PeerCheck</span></a>
-      <nav aria-label="Main"><a href="#rehearse">Demo</a> <a data-modal-target="how" href="#how">How it works</a> <a href="#verdict">Receipts</a></nav>
+      <nav aria-label="Main"><a href="#demo" id="nav-demo" data-demo-nav>Demo</a> <a data-modal-target="how" href="#how">How it works</a> <a href="#verdict">Receipts</a></nav>
       <button type="button" id="nav-ai-settings" class="secondary nav-settings" data-action="open-ai-settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.4" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2.4" stroke="currentColor" stroke-width="2"/></svg> AI model settings</button>
     </header>
+    <!-- Demo has its own screen (hash route #demo), not a modal. app.js
+         builds the 6-step guided run inside this shell and relocates the
+         real controls into it; home (main + footer) hides while it is
+         open and every control returns home on exit. -->
+    <section id="demo-screen" class="demo-screen" hidden aria-labelledby="guided-heading">
+      <p id="guided-step-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
     <main id="top">
       <section class="intro hero" aria-labelledby="hero-heading">
        <div class="hero-copy">
@@ -33,10 +40,9 @@
         <p class="hero-sub"><strong>Not a verdict on a site.<br>A counter-offer on an ask.</strong></p>
         <div class="hero-ctas">
           <button type="button" id="hero-guided-run" data-action="start-guided-run" data-guided-start>Start guided run <span aria-hidden="true">→</span></button>
-          <a class="hero-ghost" href="#rehearse" id="hero-check-real" data-action="check-real-site" data-guided-real-site><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9Z" stroke="currentColor" stroke-width="1.8"/></svg> Check a real site</a>
+          <a class="hero-ghost" href="#demo" id="hero-check-real" data-action="check-real-site" data-guided-real-site><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9Z" stroke="currentColor" stroke-width="1.8"/></svg> Check a real site</a>
         </div>
         <p class="hero-microline"><span class="micro-check" aria-hidden="true">✓</span> No data sent yet &nbsp;·&nbsp; You approve every ask &nbsp;·&nbsp; Runs in seconds</p>
-        <p id="guided-step-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
        </div>
        <article class="neg-card" id="negotiation-card" data-state="sample" data-verdict="ALLOW-LESS" data-pc-motion data-pc-verdict-card data-pc-stage="verdict" data-pc-approved="false" aria-labelledby="neg-card-heading">
         <div class="neg-card-head">
@@ -95,13 +101,13 @@
         <div class="tour" aria-label="Judge tour, three stops">
           <p class="tour-title">60-second tour</p>
           <button type="button" id="demo-button" class="demo-button">Try the 60-second demo</button>
-          <p class="note demo-note">Runs Maya’s labelled synthetic enquiry through the real rehearsal controls. No external site is contacted.</p>
+          <p class="note demo-note">Opens the demo screen and runs Maya’s labelled synthetic enquiry through the real rehearsal controls. No external site is contacted.</p>
           <ol>
             <li><button type="button" class="secondary" id="tour-1">1 · Rehearse Maya</button></li>
             <li><button type="button" class="secondary" id="tour-2">2 · Accept less</button></li>
             <li><button type="button" class="secondary" id="tour-3">3 · Rehearse your own site</button></li>
           </ol>
-          <p class="note">Escapable any time — every stop uses the real controls below.</p>
+          <p class="note">Escapable any time — Back or Esc returns home, and every stop uses the real controls on the demo screen.</p>
         </div>
         <div class="hero-story-copy">
         <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,

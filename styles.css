@@ -621,28 +621,22 @@ footer p strong{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.neg-packet{animation:none!important}.neg-fill{transition:none}}
 @media print{.site-nav,.hero-ctas,.trust-strip{display:none!important}.neg-card{border-color:#000;background:#fff;color:#000}}
 
-/* ===== Integration (2027-01-02): guided modal + motion overlay + single settings ===== */
+/* ===== Integration (2027-01-02): guided run + motion overlay + single settings ===== */
 #agent-app .ns-settings>summary{display:none} /* nav #nav-ai-settings is the single entry */
 .neg-flow{position:relative}
 .pc-beam-track{position:absolute;left:12%;right:12%;top:26px;height:4px;border-radius:999px;pointer-events:none}
 .pc-beam-track [data-pc-packet]{z-index:2}
 .neg-card [data-pc-receipt]:empty{display:none}
-.guided-modal{width:min(calc(100% - 2rem),46rem);max-height:min(92dvh,56rem);overflow:auto;
-  overscroll-behavior:contain;background:#071120;color:#fff;border:1px solid var(--line-strong);
-  border-radius:20px;padding:clamp(16px,3vw,28px);box-shadow:0 24px 60px rgb(0 0 0/.6)}
-.guided-modal::backdrop{background:rgb(2 6 14/.72);backdrop-filter:blur(4px)}
-.guided-modal h2,.guided-modal h3{color:#fff}
-.guided-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.guided-close{min-height:48px;border-radius:14px}
+.guided-head{display:flex;align-items:center;gap:12px}
+.guided-back{min-height:48px;border-radius:14px;white-space:nowrap}
 .guided-progress{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:16px 0;padding:0}
 .guided-progress-step{border:1px solid var(--line-strong);border-radius:999px;padding:7px 12px;
-  color:var(--muted);font-weight:800;font-size:.82rem}
+  color:var(--muted);font-weight:800;font-size:.82rem;white-space:nowrap}
 .guided-progress-step.is-current{border-color:var(--cyan);color:#04222B;background:var(--cyan)}
 .guided-progress-step.is-complete{border-color:var(--green);color:var(--green)}
-.guided-step-panel{overscroll-behavior:contain;display:grid;gap:14px;padding-block:8px}
+.guided-step-panel{overscroll-behavior:contain;display:grid;gap:14px;padding-block:8px;min-width:0}
 .guided-step-panel[hidden]{display:none}
-.guided-actions{position:sticky;bottom:0;display:flex;gap:12px;flex-wrap:wrap;
-  padding:14px 0 4px;background:linear-gradient(180deg,transparent,#071120 32%)}
+.guided-actions{display:flex;gap:12px;flex-wrap:wrap;padding:14px 0 4px}
 .guided-actions button{min-height:56px;border-radius:14px;flex:1 1 auto;touch-action:manipulation}
 .guided-summary-rows{display:grid;gap:10px}
 .guided-summary-row{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0;
@@ -652,7 +646,6 @@ footer p strong{color:var(--ink)}
   background:rgb(var(--block-rgb)/.08);color:#fff}
 .guided-done-summary{display:grid;gap:10px;color:#fff}
 @media (max-width:639px){
-  .guided-modal{width:100%;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:0}
   .guided-progress-step{padding:6px 9px;font-size:.74rem}
 }
 
@@ -1069,3 +1062,62 @@ body::before{background:
     rgb(34 211 238/.22) 0,transparent 68%)}
 }
 
+
+/* ===== Demo screen (2027-01-02, Jay: "demo should have its own screen
+   instead") =====
+   #demo is a dedicated full screen, not a modal: the site nav stays on
+   top (Demo / How it works / Receipts keep working), home (main +
+   footer) hides, and the guided shell fills the rest of the viewport.
+   Head + progress in flow at the top, one scroll region for the step
+   panel, actions in flow at the bottom (>=56px, never obscuring the
+   panel). Home hero rules above are untouched. */
+.demo-screen{margin:0;width:min(100%,var(--max));margin-inline:auto;
+  padding-inline:clamp(16px,4vw,32px);color:#fff}
+.demo-screen[hidden]{display:none!important}
+body.demo-active{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body.demo-active .site-nav{flex:0 0 auto}
+body.demo-active main,body.demo-active footer{display:none}
+body.demo-active .demo-screen{flex:1 1 auto;min-height:0;display:flex;
+  padding-block:clamp(12px,2.5vh,24px)}
+.guided-shell{width:100%;min-width:0;border:1px solid var(--line-strong);
+  border-radius:24px;padding:clamp(18px,3vw,34px);
+  background:linear-gradient(180deg,rgb(16 30 40/.88),rgb(7 17 32/.94));
+  box-shadow:0 24px 60px rgb(0 0 0/.55);backdrop-filter:blur(10px)}
+.demo-screen h2,.demo-screen h3{color:#fff}
+.demo-screen .guided-head h2{font-size:clamp(1.15rem,2.4vw,1.6rem)}
+.demo-screen .guided-scroll{scrollbar-gutter:stable}
+.demo-screen .guided-step-panel{margin:0}
+.demo-screen .guided-step-panel>*{min-width:0;max-width:100%}
+.demo-screen #assistant{margin:0}
+.demo-screen #sample-picker{margin-top:0}
+.demo-screen input[type="url"]{min-height:56px}
+.demo-screen .proceed-bar button,.demo-screen .maya-alt,
+.demo-screen .guided-terminal button{min-height:56px}
+.demo-screen table{max-width:100%}
+.demo-screen .mono{overflow-wrap:anywhere}
+.demo-screen #agent-app{min-width:0}
+.site-nav nav a[aria-current="page"]{color:#fff}
+@media (max-width:639px){
+  /* Phone: full-bleed screen under the nav, no card chrome, one-row
+     progress that scrolls sideways instead of wrapping over content. */
+  body.demo-active .nav-settings{display:none}
+  body.demo-active .demo-screen{padding:0}
+  .guided-shell{border:0;border-radius:0;box-shadow:none;backdrop-filter:none;
+    padding:14px 16px calc(10px + env(safe-area-inset-bottom))}
+  .demo-screen .guided-head h2{font-size:1.02rem}
+  .guided-back{min-height:48px;padding-inline:12px}
+  .guided-progress{flex-wrap:nowrap;overflow-x:auto;margin:12px 0;
+    padding-bottom:2px;scrollbar-width:none}
+  .guided-progress::-webkit-scrollbar{display:none}
+  .guided-progress-step{flex:0 0 auto}
+  .guided-actions{gap:10px;padding-top:10px}
+  .guided-actions button{flex:1 1 100%}
+  .demo-screen .proceed-bar{grid-template-columns:1fr}
+}
+@media print{.demo-screen{display:none!important}}
+/* Assistant stays a utility modal on home; relocated into the demo Ask
+   step it renders inline as a panel (closed <dialog> would otherwise be
+   display:none), with its modal Close hidden inside the screen. */
+.demo-screen #assistant{display:block;position:static;width:auto;max-height:none;
+  overflow:visible;margin:0}
+.demo-screen #assistant > .modal-close{display:none}

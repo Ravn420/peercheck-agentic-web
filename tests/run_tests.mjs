@@ -911,7 +911,7 @@ ok("Developer vs AI model settings clarified",
 // Winner spec nav is Demo/How it works/Receipts + AI settings; kit/docs
 // links live in the footer (#kit) so the slim nav stays uncluttered.
 ok("kit/docs links in footer, spec nav in header",
-  indexHtml.includes('href="#rehearse">Demo</a>') &&
+  indexHtml.includes('href="#demo" id="nav-demo" data-demo-nav>Demo</a>') &&
   indexHtml.includes('href="#how">How it works</a>') &&
   indexHtml.includes('href="#verdict">Receipts</a>') &&
   indexHtml.includes('id="nav-ai-settings"') &&
@@ -939,7 +939,7 @@ ok("integration: motion approved only after proceed + fresh contact consent",
 ok("integration: single AI settings entry via nav",
   appJs.includes('$("nav-ai-settings")') &&
   stylesCss.includes("#agent-app .ns-settings>summary{display:none}") &&
-  stylesCss.includes(".guided-modal"));
+  stylesCss.includes(".demo-screen"));
 ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   appJs.includes('["Accept less", "#persona"]') &&
   appJs.includes('["Offer slip", "#offer-slip"]') &&
@@ -1587,7 +1587,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
 }
 
 
-// --- GUI fixes 2027-01-02: hero/tour, single Close, step-2 consent, ready ---
+// --- GUI fixes 2027-01-02: hero/tour, single Back, step-2 consent, ready ---
 {
   const guiStyles = readText("styles.css");
   const guiState = readText("state.js");
@@ -1597,8 +1597,9 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.indexOf('class="hero-story"') < indexHtml.indexOf('id="rehearse"') &&
     indexHtml.includes("60-second tour") && !indexHtml.includes("45-second") &&
     guiStyles.includes(".hero-story"));
-  ok("gui: single guided Close, non-obscuring flex shell",
-    (appJs.match(/button\("Close"/g) || []).length === 1 &&
+  ok("gui: single guided Back to home, non-obscuring flex shell",
+    (appJs.match(/guided-back/g) || []).length >= 1 &&
+    !appJs.includes('button("Close"') &&
     !appJs.includes('guidedAction("Close"') &&
     appJs.includes("guided-scroll") && appJs.includes('position: "static"'));
   ok("gui: step 2 consent visible before any guided check",
@@ -1609,7 +1610,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("gui: guided result cannot jump past consent",
     appJs.includes("!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom"));
   ok("gui: cold load auto-runs labelled synthetic sample only (0 external)",
-    /Land mid-rehearsal: auto-run[\s\S]{0,400}void checkSample\(\);/.test(appJs) &&
+    /Land mid-rehearsal: auto-run[\s\S]{0,800}routeFromHash\(\);\s*void checkSample\(\);/.test(appJs) &&
     appJs.includes("0 external requests") &&
     appJs.includes('"Not checked yet"') &&
     !appJs.includes("Honest cold load"));
@@ -1642,6 +1643,106 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("polish: reduced-motion stills arc glow; trust strip one-line columns",
     stylesCss.includes(".neg-beam::before{filter:none}") &&
     stylesCss.includes("grid-template-columns:1fr 1.55fr 1fr"));
+}
+
+// --- Demo own screen (hash route #demo, not a modal) -----------------------
+// Jay: "demo should have its own screen instead". Route/nav/back/gates:
+// Demo nav + Start guided run + tour navigate to #demo; How it works /
+// Receipts stay home sections; Esc/Back/browser-back restore controls.
+{
+  const stylesCss = readText("styles.css");
+  ok("demo screen: static #demo-screen shell in index, hidden until routed",
+    /<section id="demo-screen" class="demo-screen" hidden aria-labelledby="guided-heading">/.test(indexHtml) &&
+    indexHtml.indexOf('id="demo-screen"') < indexHtml.indexOf('<main id="top">') &&
+    indexHtml.includes('href="#demo">Skip to demo</a>'));
+  ok("demo screen: nav Demo -> #demo, How/Receipts stay home sections",
+    indexHtml.includes('href="#demo" id="nav-demo" data-demo-nav>Demo</a>') &&
+    indexHtml.includes('href="#how">How it works</a>') &&
+    indexHtml.includes('href="#verdict">Receipts</a>') &&
+    indexHtml.includes('id="how"') && indexHtml.includes('id="verdict"'));
+  ok("demo screen: hero CTAs target #demo (start + check a real site)",
+    indexHtml.includes('id="hero-guided-run"') && indexHtml.includes("data-guided-start") &&
+    /class="hero-ghost" href="#demo"[^>]*data-guided-real-site/.test(indexHtml));
+  ok("demo screen: no guided modal/dialog anywhere (gate dialogs remain)",
+    !appJs.includes("guidedModal") && !appJs.includes("guided-modal") &&
+    !stylesCss.includes(".guided-modal") && !indexHtml.includes("guided-modal") &&
+    appJs.includes('el("section", "demo-screen")') &&
+    appJs.includes("openModal(proceedDialog)") &&
+    appJs.includes("openModal(consentDialog)"));
+  ok("demo screen: hash router opens #demo, home routes exit, anchors stay",
+    appJs.includes('const DEMO_HASH = "#demo"') &&
+    appJs.includes("function routeFromHash()") &&
+    appJs.includes('window.addEventListener("hashchange", routeFromHash)') &&
+    appJs.includes('const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse"])') &&
+    appJs.includes("if (!state.guided.open) guidedShow(\"sample\")") &&
+    appJs.includes("guidedClose({ route: location.hash, pushRoute: false })"));
+  ok("demo screen: deep link #demo loads onto demo (router runs on load)",
+    /routeFromHash\(\);\r?\nvoid checkSample\(\);/.test(appJs));
+  ok("demo screen: guidedOpen pushes #demo so browser Back/Forward work",
+    appJs.includes("if (location.hash !== DEMO_HASH) location.hash = DEMO_HASH") &&
+    appJs.includes("guidedReturnFocus = document.activeElement"));
+  ok("demo screen: Back to home + Esc exit, Esc yields to open gate dialog",
+    appJs.includes('button("\\u2190 Back to home", "secondary guided-back", () => guidedClose())') &&
+    appJs.includes('if (event.key !== "Escape" || !state.guided.open) return;') &&
+    appJs.includes('if (document.querySelector("dialog[open]")) return;'));
+  ok("demo screen: exit restores every relocated control + home + focus",
+    appJs.includes("function guidedClose({ route = \"\", pushRoute = true } = {})") &&
+    appJs.includes("guidedRestoreAll();") &&
+    appJs.includes('document.body.classList.remove("demo-active")') &&
+    appJs.includes("guidedScreen.hidden = true") &&
+    appJs.includes("window.scrollTo(0, guidedHomeScrollY)") &&
+    appJs.includes('document.getElementById(route.slice(1))'));
+  ok("demo screen: open hides home, marks Demo nav current, retitles",
+    appJs.includes('document.body.classList.add("demo-active")') &&
+    appJs.includes("guidedScreen.hidden = false") &&
+    appJs.includes('$("nav-demo")?.setAttribute("aria-current", "page")') &&
+    stylesCss.includes("body.demo-active main,body.demo-active footer{display:none}") &&
+    stylesCss.includes("body.demo-active{display:flex;flex-direction:column;height:100dvh;overflow:hidden}"));
+  ok("demo screen: tour + 60-second demo route into the screen, consent kept",
+    (appJs.match(/guidedOpen\("sample"\)/g) || []).length >= 4 &&
+    appJs.includes('$("demo-button").addEventListener("click"') &&
+    appJs.includes('$("tour-3").addEventListener("click"') &&
+    appJs.includes('guidedOpen("real-site")') &&
+    indexHtml.includes("Opens the demo screen"));
+  ok("demo screen: 6 steps with progress on the screen, Choose first",
+    appJs.includes("GUIDED_STEPS.forEach") &&
+    appJs.includes('guidedProgress.setAttribute("aria-label", "Guided run progress")') &&
+    appJs.includes("guidedGo(1); // always Choose first") &&
+    readText("state.js").includes('["Choose peer", "Consent", "Verdict", "Approve", "Ask peer", "Done"]'));
+  ok("demo screen: real controls relocated, never cloned",
+    appJs.includes("guidedMove(picker, panel)") &&
+    appJs.includes("guidedMove(verdictBox, panel)") &&
+    appJs.includes('guidedMove($("assistant"), panel)') &&
+    !appJs.includes("cloneNode"));
+  ok("demo screen: consent visible step 2, check only from its confirm",
+    appJs.includes('panel.replaceChildren(el("h3", null, "Consent"))') &&
+    appJs.includes("async function guidedConfirmConsent()") &&
+    appJs.includes("Declining means 0 requests made"));
+  ok("demo screen: Proceed/Decline only on Approve step 4",
+    appJs.includes('proceedBox.style.display = "none"; // Proceed/Decline only step 4') &&
+    appJs.includes("guidedMove(proceedBox, panel)") &&
+    appJs.includes('guidedAction("Review approval", null, () => guidedGo(4))'));
+  ok("demo screen: BLOCK/UNREADABLE terminal on Verdict, no approval",
+    appJs.includes('"Stopped \u2014 nothing sent \u00b7 no approval needed"') &&
+    appJs.includes('result.verdict === "BLOCK" || result.displayState === "UNREADABLE"'));
+  ok("demo screen: in-flow >=56px actions, phone full-bleed, no obscuring",
+    stylesCss.includes(".guided-actions button{min-height:56px") &&
+    stylesCss.includes("body.demo-active .demo-screen{flex:1 1 auto;min-height:0;display:flex;") &&
+    stylesCss.includes(".demo-screen[hidden]{display:none!important}") &&
+    stylesCss.includes("body.demo-active .demo-screen{padding:0}") &&
+    appJs.includes('node.style.minHeight = "56px"'));
+  ok("demo screen: AI settings from demo exits home first (panel reachable)",
+    appJs.includes('if (state.guided.open && !$("assistant")?.closest("#demo-screen")) guidedClose();'));
+
+  ok("demo screen: utility modals preserved, assistant inline on Ask step",
+    /<dialog[^>]+id="assistant"/.test(indexHtml) &&
+    /<dialog[^>]+id="how"/.test(indexHtml) &&
+    indexHtml.includes('data-modal-target="how" href="#how"') &&
+    stylesCss.includes(".demo-screen #assistant{display:block") &&
+    stylesCss.includes(".demo-screen #assistant > .modal-close{display:none}"));
+  ok("demo screen: AI settings opens assistant modal on home",
+    appJs.includes('if (assistant?.tagName === "DIALOG"') &&
+    appJs.includes("openModal(assistant)"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

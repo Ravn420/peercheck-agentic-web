@@ -23,14 +23,14 @@ export const state = {
   shareChoices: {},
   // Runtime engine handle, set by site.js after boot (not serialised).
   engine: null,
-  // Guided-run modal (app.js): presentation state only. It never grants
+  // Guided-run demo screen (app.js, hash route #demo): presentation state only. It never grants
   // consent: check/proceed/contact gates stay in binding + runtime cards.
   // step: 1 Choose, 2 Consent, 3 Verdict, 4 Approve, 5 Ask, 6 Done.
   // resultId binds a terminal/Done state to the result it belongs to.
   // pendingCheck is the not-yet-consented check shown on step 2
   // ({kind:"sample",sample} | {kind:"url",typed,origin,redirectFrom?});
   // awaitingResult is true only between the visitor confirming step 2 and
-  // that check landing, so an unrelated result can never jump the modal
+  // that check landing, so an unrelated result can never jump the demo screen
   // past the visible consent step. Neither field grants consent by itself:
   // app.js records check consent only on the explicit step-2 confirm.
   guided: {
@@ -53,7 +53,7 @@ export const GUIDED_STEPS = ["Choose peer", "Consent", "Verdict", "Approve", "As
  * Pure guided-step gate: returns the step that may be shown, or null.
  * Forward moves require the real gate behind them (a result for Verdict,
  * ALLOW/ALLOW-LESS for Approve, recorded proceed consent for Ask), so the
- * modal can never skip consent by navigation alone. Back/restart/close
+ * demo screen can never skip consent by navigation alone. Back/restart/exit
  * (step <= current, or step 1) are always allowed.
  */
 export function guidedStepAllowed(step, currentState = state) {

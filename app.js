@@ -252,6 +252,12 @@ function setBusy(busy, message) {
   for (const id of ["tour-1", "tour-2", "tour-3"]) $(id).disabled = busy;
   for (const radio of sampleRadios.values()) radio.disabled = busy;
   urlInput.disabled = busy;
+  // Deep-linked #demo opens Choose while the landing auto-check is still
+  // running: keep its Continue action in sync so it never stays disabled.
+  if (state.guided.open && state.guided.step === 1 && guidedActions) {
+    const next = guidedActions.querySelector("button");
+    if (next) next.disabled = busy;
+  }
   checkStatus.textContent = message || "";
 }
 
@@ -551,6 +557,7 @@ function renderProceed(result, lists = null) {
     button("Decline — send nothing", "secondary decline-button", () => {
       resetProceed();
       renderProceed(result);
+      updateNegotiationCard(result);
       setBusy(false, "Declined. The peer has not been released to the pilot; no data was sent.");
     }),
   );
@@ -948,49 +955,58 @@ function openPartnerDialog(result) {
   openModal($("partner-dialog"));
 }
 
-// --- Judge tour (3 stops, real controls) + land mid-rehearsal -------------------------
+// --- Judge tour (3 stops, real controls on the demo screen) -------------------
+// The demo has its own screen (#demo): every tour stop navigates there and
+// runs the same 6-step guided flow — Choose first, Consent step 2 is never
+// skipped, even for Maya's synthetic sample.
 $("demo-button").addEventListener("click", () => {
   markTourStep(1);
   pickSample("good-peer");
   updateTrace(0, "Starting 60-second Maya demo");
-  void checkSample({ focusHeading: true }).then(() => scrollTo(verdictBox));
+  guidedOpen("sample");
 });
 $("tour-1").addEventListener("click", () => {
   markTourStep(1);
   pickSample("good-peer");
-  void checkSample({ focusHeading: true }).then(() => scrollTo(verdictBox));
+  guidedOpen("sample");
 });
-$("tour-2").addEventListener("click", async () => {
+$("tour-2").addEventListener("click", () => {
+  // Accept less is the persona beat inside the Verdict step's details; it
+  // is reached honestly via Choose -> Consent -> Verdict, never by jumping
+  // past consent to a pre-run result.
   markTourStep(2);
-  if (state.lastResult?.sample !== "good-peer") {
-    pickSample("good-peer");
-    await checkSample();
-  }
-  scrollTo($("persona"));
-  const heading = $("persona")?.querySelector("h4");
-  if (heading) { heading.tabIndex = -1; heading.focus(); }
+  pickSample("good-peer");
+  guidedOpen("sample");
 });
 $("tour-3").addEventListener("click", () => {
   markTourStep(3);
-  scrollTo(urlInput, "center");
-  urlInput.focus();
-  urlInput.select();
-  setBusy(false, "Paste an agent site URL, then press \u201cRehearse before sharing\u201d. Consent is asked before any contact.");
+  guidedOpen("real-site");
+  setBusy(false, "Paste an agent site URL, then continue to consent. Consent is asked before any contact.");
 });
 // Approval box is in-flow (see renderProceed): no fixed bar to hide.
 
 
-// --- Guided run modal (new-design lane 2) -------------------------------------
-// Live-site 6-step guided modal over the REAL controls/state machine: nodes
-// are relocated into the modal and returned on close, never cloned, so
-// checker/consent/relay/model-picker behaviour is identical inside and out.
-// Gates are unskippable: progress items are non-interactive, and forward
-// steps require the real gate (guidedStepAllowed in state.js) — a result for
-// Verdict, ALLOW/ALLOW-LESS for Approve, recorded proceed consent for Ask.
-// Proceed/Decline render ONLY on step 4; step 3's primary is "Review
-// approval". Contact consent stays the runtime's own card on step 5.
+// --- Guided run demo screen (hash route #demo, not a modal) ------------------
+// Jay: "demo should have its own screen instead". The 6-step guided run is
+// a dedicated full screen routed by location.hash: Demo nav, "Start guided
+// run", "Check a real site" and the tour all navigate to #demo; Back to
+// home, Esc, browser Back and the How it works / Receipts nav leave it.
+// Deep-linking #demo loads straight onto the demo screen. Home (main +
+// footer) hides while the demo is open; the site nav stays, so How it
+// works / Receipts keep working from inside the demo.
 //
-// Hero hooks expected from lane 1 (all optional; delegated, so timing-safe):
+// The screen runs over the REAL controls/state machine: nodes are
+// relocated into its step panels and returned home on exit, never cloned,
+// so checker/consent/relay/model-picker behaviour is identical inside and
+// out. Gates are unskippable: progress items are non-interactive, and
+// forward steps require the real gate (guidedStepAllowed in state.js) — a
+// result for Verdict, ALLOW/ALLOW-LESS for Approve, recorded proceed
+// consent for Ask. Consent is visible step 2; Proceed/Decline render ONLY
+// on step 4; step 3's primary is "Review approval". BLOCK/UNREADABLE end
+// terminal on step 3. Contact consent stays the runtime's own card on
+// step 5, and the Ask chat / peer reply are the real assistant, relocated.
+//
+// Hero hooks (delegated, so timing-safe):
 //   #guided-start | [data-guided-start]        "Start guided run"
 //   #guided-real-site | [data-guided-real-site] "Check a real site"
 // Negotiation-card hooks updated here if present:
@@ -999,14 +1015,22 @@ $("tour-3").addEventListener("click", () => {
 //   [data-neg-count="asked|reduced|withheld|exact"] numbers;
 //   [data-neg-withheld] withheld names; [data-neg-status] status line;
 //   [data-neg-flow] gets dataset.stage = guided step / trace stage.
-// Modal classes for lane 1 CSS: .guided-modal .guided-progress
+// Screen classes for CSS: .demo-screen .guided-shell .guided-progress
 // .guided-step-panel .guided-actions .guided-summary-rows .guided-terminal.
-// Critical layout (overscroll/sticky/56px actions) is also set inline so the
-// modal works before/without lane-1 styles.
+// Critical layout (flex shell, in-flow >=56px actions that can never
+// obscure the panel) is also set inline so the screen works before/without
+// the stylesheet rules.
 const guidedPlaceholders = new Map();
-let guidedModal = null, guidedPanels = [], guidedActions = null, guidedProgress = null;
-let guidedScroll = null, guidedReturnFocus = null;
+let guidedScreen = null, guidedPanels = [], guidedActions = null, guidedProgress = null;
+let guidedScroll = null, guidedReturnFocus = null, guidedHomeScrollY = 0;
 let guidedDetailsOpen = false;
+const DEMO_HASH = "#demo";
+// Hashes that mean "home": leaving the demo for one of these restores the
+// controls and scrolls to that home section. In-demo anchors (verdict jump
+// links #persona/#offer-slip/#partner-send/#receipt, #assistant) are NOT
+// home routes — following one must never exit the demo mid-run.
+const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse"]);
+const HOME_TITLE = document.title;
 
 function guidedMove(node, panel) {
   if (!node || !panel || node.parentNode === panel) return;
@@ -1131,33 +1155,38 @@ function updateNegotiationCard(result = state.lastResult) {
   }
 }
 function guidedBuild() {
-  if (guidedModal) return guidedModal;
-  guidedModal = $("guided-modal") || el("dialog", "guided-modal");
-  guidedModal.id = "guided-modal";
-  guidedModal.setAttribute("aria-labelledby", "guided-heading");
+  if (guidedScreen) return guidedScreen;
+  // Static shell in index.html (#demo-screen, hidden until routed to);
+  // fall back to building one so the screen works even without it.
+  guidedScreen = $("demo-screen") || el("section", "demo-screen");
+  guidedScreen.id = "demo-screen";
+  guidedScreen.classList.add("demo-screen");
+  guidedScreen.setAttribute("aria-labelledby", "guided-heading");
   // Layout that can never obscure content: flex column shell — header
-  // (with the single Close) and progress in flow at the top, one padded
-  // scroll region for the step panel, actions in flow at the bottom.
-  // Nothing is sticky/floating over the panel, so no text hides under
-  // Close or under the action bar at any scroll position. display:flex
-  // is applied only while open (guidedOpen) so a closed dialog stays
-  // display:none per UA rules.
-  Object.assign(guidedModal.style, {
+  // (Back to home + step heading) and progress in flow at the top, one
+  // padded scroll region for the step panel, actions in flow at the
+  // bottom. Nothing floats over the panel, so no text hides under the
+  // header or the action bar at any scroll position. The screen itself
+  // is a plain section (never a dialog): body.demo-active gives it the
+  // full viewport height under the site nav.
+  const shell = el("div", "guided-shell");
+  Object.assign(shell.style, {
+    display: "flex", flexDirection: "column", gap: "0",
+    flex: "1 1 auto", minHeight: "0", minWidth: "0",
     overscrollBehavior: "contain", overflow: "hidden",
-    flexDirection: "column", gap: "0",
   });
   const head = el("div", "guided-head");
   Object.assign(head.style, {
-    display: "flex", alignItems: "center", justifyContent: "space-between",
-    gap: "12px", flex: "0 0 auto", paddingBottom: "4px",
+    display: "flex", alignItems: "center", gap: "12px",
+    flex: "0 0 auto", paddingBottom: "4px",
+  });
+  const backButton = button("\u2190 Back to home", "secondary guided-back", () => guidedClose());
+  Object.assign(backButton.style, {
+    flex: "0 0 auto", minHeight: "48px", touchAction: "manipulation",
   });
   const heading = el("h2", null, "Guided run"); heading.id = "guided-heading"; heading.tabIndex = -1;
   Object.assign(heading.style, { flex: "1 1 auto", minWidth: "0", margin: "0" });
-  const closeButton = button("Close", "secondary guided-close", () => guidedClose());
-  Object.assign(closeButton.style, {
-    flex: "0 0 auto", minHeight: "48px", touchAction: "manipulation",
-  });
-  head.append(heading, closeButton); // the ONLY Close in the modal
+  head.append(backButton, heading);
   guidedProgress = el("ol", "guided-progress");
   guidedProgress.setAttribute("aria-label", "Guided run progress");
   guidedProgress.style.flex = "0 0 auto";
@@ -1176,32 +1205,29 @@ function guidedBuild() {
   });
   guidedScroll = el("div", "guided-scroll");
   Object.assign(guidedScroll.style, {
-    flex: "1 1 auto", minHeight: "0", overflowY: "auto",
-    overscrollBehavior: "contain", padding: "4px 2px 20px",
-    scrollPaddingBottom: "20px", WebkitOverflowScrolling: "touch",
+    flex: "1 1 auto", minHeight: "0", minWidth: "0", overflowY: "auto",
+    overflowX: "hidden", overscrollBehavior: "contain",
+    padding: "4px 2px 20px", scrollPaddingBottom: "20px",
+    WebkitOverflowScrolling: "touch",
   });
   guidedScroll.append(...guidedPanels);
   guidedActions = el("div", "guided-actions");
   Object.assign(guidedActions.style, {
     position: "static", flex: "0 0 auto", display: "flex", gap: "12px",
-    flexWrap: "wrap", paddingTop: "12px", background: "#071120",
+    flexWrap: "wrap", paddingTop: "12px",
     borderTop: "1px solid rgb(255 255 255 / .14)",
   });
-  guidedModal.replaceChildren(head, guidedProgress, guidedScroll, guidedActions);
-  if (!guidedModal.parentNode) document.body.append(guidedModal);
-  guidedModal.addEventListener("cancel", () => guidedRestoreAll());
-  guidedModal.addEventListener("close", () => {
-    guidedRestoreAll();
-    guidedModal.style.display = "";
-    guidedModal.classList.remove("is-closing");
-    if (guidedStepLive) guidedStepLive.textContent = "";
-    setGuided({ open: false, pendingCheck: null, awaitingResult: false, consentError: null });
-    updateNegotiationCard();
-    if (guidedReturnFocus?.isConnected) guidedReturnFocus.focus?.();
-    guidedReturnFocus = null;
-  });
+  shell.replaceChildren(head, guidedProgress, guidedScroll, guidedActions);
+  // Keep the sr-only step announcer inside the screen (it lives in the
+  // static shell; a live region in hidden home would never announce).
+  guidedScreen.replaceChildren(shell);
+  if (guidedStepLive) guidedScreen.append(guidedStepLive);
+  if (!guidedScreen.parentNode) {
+    const main = document.querySelector("main");
+    if (main) main.before(guidedScreen); else document.body.append(guidedScreen);
+  }
   // Decline (step 4 real control) ends the run honestly at Done.
-  guidedModal.addEventListener("click", (event) => {
+  guidedScreen.addEventListener("click", (event) => {
     if (event.target.closest?.(".decline-button")) {
       setTimeout(() => {
         if (state.guided.open && !state.binding?.proceedConsent) {
@@ -1211,7 +1237,7 @@ function guidedBuild() {
       }, 0);
     }
   });
-  return guidedModal;
+  return guidedScreen;
 }
 function guidedAction(label, className, onClick) {
   const node = button(label, className, onClick);
@@ -1327,7 +1353,7 @@ function guidedRenderActions(step) {
   const pending = state.guided.pendingCheck;
   const checking = state.guided.awaitingResult === true;
   const actions = [];
-  // No Close here: the header holds the modal's single Close.
+  // No exit here: the screen header holds the single Back to home.
   if (step === 1) {
     const next = guidedAction("Continue to consent", null, () => checkButton.click());
     next.disabled = checkButton.disabled;
@@ -1397,7 +1423,7 @@ function guidedOnResult(result) {
   enterVerdict();
   if (!state.guided.open) return;
   // Only a check the visitor confirmed on visible step 2 may advance the
-  // modal to Verdict. An unrelated result (chat check_peer, a stale page
+  // demo screen to Verdict. An unrelated result (chat check_peer, a stale page
   // check) updates the card but never jumps past Consent; a redirect
   // re-consent armed before render likewise stays on step 2.
   if (!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom) return;
@@ -1421,6 +1447,9 @@ function guidedGo(step) {
     if (i === step - 1) item.setAttribute("aria-current", "step");
     else item.removeAttribute("aria-current");
   });
+  // Phone progress is a one-row scroller: keep the current step in view.
+  const currentPill = guidedProgress.children[step - 1];
+  if (currentPill) guidedProgress.scrollLeft = Math.max(0, currentPill.offsetLeft - 16);
   const panel = guidedPanels[step - 1];
   const result = state.lastResult;
   if (step === 1) {
@@ -1532,25 +1561,67 @@ function guidedGo(step) {
   if (panelHeading) { panelHeading.tabIndex = -1; panelHeading.focus({ preventScroll: true }); }
   return true;
 }
-function guidedOpen(mode = "sample") {
+/** Show the demo screen (route already #demo, or about to be). */
+function guidedShow(mode = "sample") {
   guidedBuild();
-  guidedReturnFocus = document.activeElement;
-  setGuided({
-    open: true, step: 1, mode, terminal: false, resultId: null,
-    pendingCheck: null, awaitingResult: false, consentError: null,
-  });
-  guidedModal.style.display = "flex"; // flex shell only while open
-  openModal(guidedModal);
-  guidedGo(1); // always Choose first — Consent is step 2, never skipped
+  if (!state.guided.open) {
+    guidedHomeScrollY = window.scrollY;
+    setGuided({
+      open: true, step: 1, mode, terminal: false, resultId: null,
+      pendingCheck: null, awaitingResult: false, consentError: null,
+    });
+  }
+  guidedScreen.hidden = false;
+  document.body.classList.add("demo-active");
+  document.title = "Demo \u2014 PeerCheck guided run";
+  $("nav-demo")?.setAttribute("aria-current", "page");
+  checkStatus.textContent = ""; // no stale home-check message on Choose
+  guidedGo(1); // always Choose first \u2014 Consent is step 2, never skipped
   if (mode === "real-site") { urlInput.focus(); urlInput.select(); }
-  else picker.querySelector("input:checked")?.focus();
+  else picker.querySelector("input:checked")?.focus({ preventScroll: true });
 }
-function guidedClose() {
+/**
+ * Navigate to the demo screen: remember where focus returns to, show the
+ * screen, and push #demo so browser Back leaves the demo and Forward
+ * returns to it. Setting the hash fires hashchange, but the router sees
+ * the demo already open and does not reset the run.
+ */
+function guidedOpen(mode = "sample") {
+  guidedReturnFocus = document.activeElement;
+  guidedShow(mode);
+  if (location.hash !== DEMO_HASH) location.hash = DEMO_HASH;
+}
+/**
+ * Leave the demo screen: every relocated control returns home first
+ * (state, result, share toggles and chat all preserved), home unhides,
+ * then focus/scroll land where the visitor came from \u2014 or on the home
+ * section they navigated to (How it works / Receipts). Pushes the home
+ * hash unless the router is already handling that navigation.
+ */
+function guidedClose({ route = "", pushRoute = true } = {}) {
+  if (!state.guided.open && !document.body.classList.contains("demo-active")) return;
   guidedRestoreAll();
   if (guidedStepLive) guidedStepLive.textContent = "";
   setGuided({ open: false, pendingCheck: null, awaitingResult: false, consentError: null });
-  closeModal(guidedModal, true); // nodes already restored; no exit delay
+  if (guidedScreen) guidedScreen.hidden = true;
+  document.body.classList.remove("demo-active");
+  document.title = HOME_TITLE;
+  $("nav-demo")?.removeAttribute("aria-current");
   updateNegotiationCard();
+  if (pushRoute && location.hash !== route) location.hash = route;
+  const target = route && route !== "#" && route !== "#top"
+    ? document.getElementById(route.slice(1)) : null;
+  if (target) {
+    // Screen change, not an in-page glide: land on the section at once
+    // (smooth-scrolling the whole home page takes seconds).
+    target.scrollIntoView({ behavior: "instant", block: "start" });
+  } else {
+    window.scrollTo(0, guidedHomeScrollY);
+    const back = guidedReturnFocus?.isConnected && guidedReturnFocus !== document.body
+      ? guidedReturnFocus : $("hero-guided-run");
+    back?.focus?.({ preventScroll: true });
+  }
+  guidedReturnFocus = null;
 }
 function guidedRestart() {
   resetProceed();
@@ -1560,10 +1631,45 @@ function guidedRestart() {
   });
   guidedGo(1);
 }
-// Hero CTAs (delegated: lane-1 markup may land before or after this module).
+/**
+ * Hash router: #demo shows the demo screen (deep link, Demo nav, browser
+ * Forward); a home route leaves it (Back to home, Esc, browser Back, How
+ * it works / Receipts nav). Any other hash is an in-demo anchor (verdict
+ * jump links, #assistant) and never exits the run. When the demo is not
+ * open the router does nothing \u2014 native anchor scrolling owns home.
+ */
+function routeFromHash() {
+  if (location.hash === DEMO_HASH) {
+    if (!state.guided.open) guidedShow("sample");
+    return;
+  }
+  if (!state.guided.open) return;
+  if (HOME_ROUTES.has(location.hash)) {
+    guidedClose({ route: location.hash, pushRoute: false });
+  }
+}
+window.addEventListener("hashchange", routeFromHash);
+// Esc leaves the demo screen \u2014 unless a gate dialog (proceed / consent /
+// partner) is open on top of it, in which case Esc closes that dialog
+// only (its own cancel handler) and the run stays put.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !state.guided.open) return;
+  if (document.querySelector("dialog[open]")) return;
+  guidedClose();
+});
+// Hero CTAs (delegated: markup may land before or after this module).
+// "Check a real site" is an anchor to #demo; preventDefault keeps the
+// real-site mode + focus handling in guidedOpen instead of the router's
+// plain sample open. Demo nav is a plain #demo anchor: the router opens
+// the screen, and we only remember the return-focus target.
 document.addEventListener("click", (event) => {
   if (event.target.closest?.("#guided-start, [data-guided-start]")) guidedOpen("sample");
-  else if (event.target.closest?.("#guided-real-site, [data-guided-real-site]")) guidedOpen("real-site");
+  else if (event.target.closest?.("#guided-real-site, [data-guided-real-site]")) {
+    event.preventDefault();
+    guidedOpen("real-site");
+  } else if (event.target.closest?.("[data-demo-nav]")) {
+    guidedReturnFocus = event.target.closest("[data-demo-nav]");
+  }
 });
 // Consent gate drives step 2. Guided consent is confirmed on visible
 // step 2 itself, so if the page consent dialog ever opens while guided
@@ -1592,9 +1698,15 @@ $("consent-allow").addEventListener("click", () => {
 // Single settings entry: nav button opens runtime settings; its own
 // summary toggle is hidden in styles.css so there is one entry point.
 $("nav-ai-settings")?.addEventListener("click", () => {
+  // Settings live in the assistant (utility modal on home, Ask step 5 in
+  // the demo). From any other demo step, leave the demo first so the
+  // panel is reachable; controls/state restore as Back to home does.
+  if (state.guided.open && !$("assistant")?.closest("#demo-screen")) guidedClose();
   const details = document.querySelector("#agent-app .ns-settings");
   if (details) details.open = true;
-  $("assistant")?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
+  const assistant = $("assistant");
+  if (assistant?.tagName === "DIALOG" && !assistant.closest("#demo-screen")) openModal(assistant);
+  else assistant?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
   setTimeout(() => document.querySelector("#agent-app .ns-settings-body select, #agent-app .ns-settings-body input")?.focus(), 350);
 });
 // Contact consent approval / real peer reply are the only crossing gates,
@@ -1621,4 +1733,9 @@ new MutationObserver(() => {
 // — Maya 7/5/2/0 from resultCounts, never hard-coded. Real sites still
 // require explicit consent; guided run re-checks from its consent step.
 updateNegotiationCard();
+// Deep link: #demo loads straight onto the demo screen (Choose first).
+// The landing auto-check below still runs for the home hero card; its
+// result cannot advance the demo past Consent (guidedOnResult requires
+// a step-2-confirmed check), and Continue re-enables when it lands.
+routeFromHash();
 void checkSample();
