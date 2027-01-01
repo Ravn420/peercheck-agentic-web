@@ -442,13 +442,18 @@ function renderProceed(result, lists = null) {
 }
 
 // --- Running checks ---------------------------------------------------------------
+const withWatchdog = (promise, ms = 25000) => Promise.race([
+  promise,
+  new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${Math.round(ms / 1000)} seconds`)), ms)),
+]);
+
 async function checkSample({ focusHeading = false } = {}) {
   updateTrace(0, "Discovering synthetic peer");
   setBusy(true, "Fetching the bundled sample from this site and running deterministic checks…");
   try {
     updateTrace(1, "Inspecting published capabilities");
-    const run = await runSampleCheck(state.pickedSample);
-    if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); return; }
+    const run = await withWatchdog(runSampleCheck(state.pickedSample));
+    if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); updateTrace(-1, "Could not complete — nothing sent"); setBusy(false, ""); return; }
     updateTrace(2, "Analyzing the request");
     logConsent(`synthetic sample rehearsed same-origin (${state.pickedSample}); 0 external requests`);
     recordResult(run.result, { peerUrl: run.peerUrl, sample: state.pickedSample, origin: run.result.origin, checkConsent: "sample" });
@@ -467,11 +472,11 @@ async function checkTyped(typed, origin) {
   setBusy(true, `Contacting ${origin} for its agent-manifest.json and network file only…`);
   try {
     updateTrace(1, "Inspecting published capabilities");
-    const run = await runUrlCheck(typed, {
+    const run = await withWatchdog(runUrlCheck(typed, {
       pageOrigin: location.origin,
       consent: { origin, allowed: true },
-    });
-    if (!run.ok) { showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); setBusy(false, ""); return; }
+    }));
+    if (!run.ok) { showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); updateTrace(-1, "Could not complete — nothing sent"); setBusy(false, ""); return; }
     updateTrace(2, "Analyzing the request");
     logConsent(`consented GET of agent files from ${run.origin}`);
     recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
@@ -601,6 +606,7 @@ $("partner-decline").addEventListener("click", () => {
 
 // --- UNREADABLE: couldn't read is not a verdict -----------------------------------
 function renderUnreadable(result) {
+  updateTrace(4, "Peer unreadable — nothing sent");
   renderHero({
     verdict: "UNREADABLE",
     eyebrow: "◇ COULDN\u2019T READ \u2260 UNSAFE",

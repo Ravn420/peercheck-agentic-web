@@ -839,6 +839,9 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.includes("429 / rate limit (OpenRouter free models)") &&
     indexHtml.includes("Connect with OpenRouter does nothing"));
   const stylesCss = readText("styles.css");
+  ok("unreadable peer advances trace instead of sticking at Analyze",
+    appJs.includes('updateTrace(4, "Peer unreadable — nothing sent")') &&
+    appJs.includes("withWatchdog(runUrlCheck") && appJs.includes("withWatchdog(runSampleCheck"));
   ok("inspector window matches dark theme with white text",
     stylesCss.includes("#agent-app .ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff") &&
     stylesCss.includes("#agent-app .ns-modal-card pre{background:var(--input-bg);color:#fff"));
