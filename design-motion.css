@@ -1,0 +1,44 @@
+/* PeerCheck design motion (lane 3) — winner spec 2027-01-02.
+   Consent honesty is structural: packet/beam positions come from
+   design-motion.js stage state; pre-approval the packet stops at
+   PeerCheck (50%) and can never cross to the peer. */
+[data-pc-motion]{--pc-beam:0%;--pc-packet-x:0%}
+[data-pc-motion] [data-pc-beam]{position:relative;overflow:hidden}
+[data-pc-motion] [data-pc-beam-fill]{position:absolute;inset:0 auto 0 0;width:var(--pc-beam);
+  background:linear-gradient(90deg,#22D3EE,#34D399);border-radius:inherit;
+  transition:width 600ms ease}
+[data-pc-motion] [data-pc-packet]{position:absolute;top:50%;left:var(--pc-packet-x);
+  width:12px;height:12px;border-radius:50%;background:#22D3EE;
+  box-shadow:0 0 0 4px rgb(34 211 238/.18),0 0 18px rgb(34 211 238/.65);
+  transform:translate(-50%,-50%);transition:left 600ms ease;pointer-events:none}
+[data-pc-motion][data-pc-approved="false"] [data-pc-packet]{background:#F59E0B;
+  box-shadow:0 0 0 4px rgb(245 158 11/.18),0 0 18px rgb(245 158 11/.55)}
+[data-pc-motion] [data-pc-node]{transition:box-shadow 240ms ease,border-color 240ms ease}
+[data-pc-motion] [data-pc-node].pc-node-active{border-color:#22D3EE;
+  animation:pc-node-pulse 1.6s ease-in-out infinite}
+@keyframes pc-node-pulse{0%,100%{box-shadow:0 0 0 0 rgb(34 211 238/.35)}
+  50%{box-shadow:0 0 0 8px rgb(34 211 238/0)}}
+[data-pc-motion] [data-pc-verdict-card].pc-verdict-enter{animation:pc-verdict-in 240ms ease both}
+@keyframes pc-verdict-in{from{opacity:0;transform:translateY(10px) scale(.985)}
+  to{opacity:1;transform:none}}
+[data-pc-motion] [data-pc-receipt].pc-receipt-stamp-in{animation:pc-stamp-in 240ms ease both}
+@keyframes pc-stamp-in{from{opacity:0;transform:scale(1.06) rotate(-1deg)}
+  to{opacity:1;transform:none}}
+.pc-receipt-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  padding:10px 14px;border:1px solid rgb(52 211 153/.45);border-radius:14px;
+  background:rgb(52 211 153/.08);color:#fff;font-weight:750}
+.pc-receipt-strip .pc-receipt-strip-exact{color:#34D399}
+@media (prefers-reduced-motion:reduce){
+  [data-pc-motion] [data-pc-beam-fill],
+  [data-pc-motion] [data-pc-packet],
+  [data-pc-motion] [data-pc-node]{transition:none!important}
+  [data-pc-motion] [data-pc-node].pc-node-active,
+  [data-pc-motion] [data-pc-verdict-card].pc-verdict-enter,
+  [data-pc-motion] [data-pc-receipt].pc-receipt-stamp-in{animation:none!important}
+}
+[data-pc-motion].pc-reduced-motion [data-pc-beam-fill],
+[data-pc-motion].pc-reduced-motion [data-pc-packet],
+[data-pc-motion].pc-reduced-motion [data-pc-node]{transition:none!important}
+[data-pc-motion].pc-reduced-motion [data-pc-node].pc-node-active,
+[data-pc-motion].pc-reduced-motion [data-pc-verdict-card].pc-verdict-enter,
+[data-pc-motion].pc-reduced-motion [data-pc-receipt].pc-receipt-stamp-in{animation:none!important}

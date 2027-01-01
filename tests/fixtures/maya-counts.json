@@ -10,6 +10,6 @@
   },
   "withheld": ["phone_number", "exact_location"],
   "counts": { "asked": 7, "reduced": 5, "withheld": 2, "exact_values_as_asked_sent": 0 },
-  "countsLine": "7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent",
+  "countsLine": "7 asked · 5 reduced answers ready — not sent · 2 withheld · 0 exact values as asked",
   "hostile": { "verdict": "BLOCK", "offers": [] }
 }

@@ -1364,6 +1364,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       return null;
     }
   };
+
   // OpenRouter model picker: when the Provider URL is OpenRouter, list every
   // model from its public catalog (no key sent, cached for the session) so the
   // visitor picks instead of typing an id. Free models sort first and are

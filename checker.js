@@ -61,6 +61,15 @@ export const SAMPLES = {
 };
 
 const LOCAL_PATH = /(^|[\s"'(])(\/home\/|\/Users\/|\/root\/|[A-Za-z]:\\|file:\/\/)/;
+// Network and front-agent names become URL path segments (peer link slot:
+// <base>/<network_name>), so they are whitelisted, not merely printable:
+// "//evil.example/x" is printable ASCII but resolves cross-origin.
+const SAFE_NAME = /^[A-Za-z0-9_-]+$/;
+// hocon is a path, not a name: a same-origin relative (or root-relative)
+// path only. No scheme, no protocol-relative "//host", no backslash
+// variants (URL parsers treat "\" as "/" for special schemes), no
+// whitespace/control characters that parsers trim before resolving.
+const SAFE_HOCON = /^(?!\/\/)[A-Za-z0-9._~/-]+(\?[A-Za-z0-9._~=&%+-]*)?$/;
 const finding = (id, status, evidence, fix) => ({ id, status, evidence: cap(evidence, 220), fix });
 const hasDuplicates = (values) => new Set(values).size !== values.length;
 
@@ -124,19 +133,26 @@ export async function checkPeer(artifacts = {}, options = {}) {
         "List between 1 and 20 networks in agent-manifest.json.");
     } else add("manifest_networks", "pass", `Manifest lists ${networks.length} network(s).`, "");
     const names = networks.map((n) => n?.name);
-    if (hasDuplicates(names) || names.some((n) => typeof n !== "string" || !/^[\x20-\x7e]+$/.test(n))) {
-      add("manifest_network_names", "fail", "Network names must be unique printable ASCII.", "Rename networks to unique ASCII names.");
+    if (hasDuplicates(names) || names.some((n) => typeof n !== "string" || !SAFE_NAME.test(n))) {
+      add("manifest_network_names", "fail",
+        "Network names must be unique and match ^[A-Za-z0-9_-]+$ (a name like \"//evil.example/x\" would resolve cross-origin).",
+        "Rename networks to unique names using only letters, digits, underscores and hyphens.");
     }
     for (const entry of networks) {
       if (typeof entry?.front_man !== "string" || !entry.front_man) {
         add("manifest_front_man", "fail", `Network "${entry?.name}" has no front_man.`, "Name the front agent in front_man.");
+      } else if (!SAFE_NAME.test(entry.front_man)) {
+        add("manifest_front_man", "fail",
+          `Network "${entry?.name}" front_man must match ^[A-Za-z0-9_-]+$.`,
+          "Rename the front agent using only letters, digits, underscores and hyphens.");
       }
       if (typeof entry?.hocon !== "string" || !entry.hocon) {
         add("manifest_hocon", "fail", `Network "${entry?.name}" has no hocon path to its network file.`,
           "Point hocon at the resolved network JSON file.");
-      } else if (LOCAL_PATH.test(entry.hocon) || entry.hocon.includes("${")) {
-        add("manifest_hocon", "fail", `Network "${entry.name}" hocon path is a local path or unresolved placeholder.`,
-          "Publish the network file at a public relative path.");
+      } else if (LOCAL_PATH.test(entry.hocon) || entry.hocon.includes("${") || !SAFE_HOCON.test(entry.hocon)) {
+        add("manifest_hocon", "fail",
+          `Network "${entry.name}" hocon must be a same-origin relative path (no scheme, no "//host", no backslashes, no local path or placeholder).`,
+          "Publish the network file at a public relative path on the manifest's origin.");
       }
     }
     if (!manifest.brand && !networks[0]?.description) {

@@ -2,11 +2,13 @@
 
 Rehearse it. Share less. Not yes. Not no. Less.
 
-Before one agent site sends anything to another, PeerCheck rehearses the ask and counter-offers reduced answers that are enough for the purpose — **◐ ALLOW-LESS** first, then **● ALLOW** or **⬣ BLOCK**. Flagship demo: Maya's rental enquiry, 7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent, accepted less by our labelled synthetic partner manager for an inspection enquiry.
+Before one agent site sends anything to another, PeerCheck rehearses the ask and counter-offers reduced answers that are enough for the purpose — **◐ ALLOW-LESS** first, then **● ALLOW** or **⬣ BLOCK**. Flagship demo: Maya's rental enquiry, 7 asked · 5 reduced answers ready — not sent · 2 withheld · 0 exact values as asked, ready for our labelled synthetic partner manager to accept less for an inspection enquiry, with nothing sent until you approve.
+
+Live: https://peercheck-agentic-web.pages.dev
 
 Adopt it: [ADOPTING.md](ADOPTING.md) · Evidence and limits: [EVIDENCE.md](EVIDENCE.md) · Vectors: `node run-vectors.mjs`
 
-Standalone entry built new for the Open Agentic Web Challenge. Synthetic sample peers (good / broken / hostile) are labelled as such. No accounts, no server, no PeerCheck key-handling code: demo mode needs no key, and a visitor key added in AI model settings goes only to the visitor's chosen router. That router must allow browser (CORS) calls: checked 28 Dec 2026, NVIDIA NIM's direct endpoint (`integrate.api.nvidia.com`) returned no CORS allowance, so browser-direct NIM keys are likely blocked — use a CORS-enabled router (for example Otari or OpenRouter) instead.
+Standalone entry built new for the Open Agentic Web Challenge. Synthetic sample peers (good / broken / hostile) are labelled as such. No accounts, no server, no PeerCheck key-handling code: demo mode needs no key, and a visitor key added in AI model settings is stored in the visitor's browser and sent only to their chosen provider. That router must allow browser (CORS) calls: checked 28 Dec 2026, NVIDIA NIM's direct endpoint (`integrate.api.nvidia.com`) returned no CORS allowance, so browser-direct NIM keys are likely blocked — use a CORS-enabled router (for example Otari or OpenRouter) instead.
 
 ## Judge-facing walkthrough
 
@@ -14,7 +16,7 @@ The first screen includes a one-click **Try the 60-second demo** control. It run
 
 During a run, the visible **Agent activity** trace shows discovery, capability inspection, ask analysis, decision and approval/release stages. It is a description of the gated page workflow, not a second decision-maker: deterministic code remains authoritative and the assistant cannot upgrade a BLOCK.
 
-After the result, the **Final sharing receipt** shows the current reduced share list, withheld fields, exact-as-asked count, verdict, origins and the fingerprint/TOCTOU boundary. Toggling fields updates the receipt and revokes proceed consent, so the receipt is tied to the current choice rather than a stale result.
+After the result, the **Final sharing receipt** shows the current reduced share list ready — not sent, nothing sent until you approve — plus withheld fields, exact-as-asked count, verdict, origins and the fingerprint/TOCTOU boundary. Toggling fields updates the receipt and revokes proceed consent, so the receipt is tied to the current choice rather than a stale result.
 
 The **Agent details & interoperability** panel exposes the public manifest, network names, browser-local linking shape, four agent roles and read-only action names. It also states the boundary plainly: this bundle exposes browser-local runtime actions; it does not claim a public MCP facade.
 
@@ -56,21 +58,21 @@ node tests/run_tests.mjs
 node run-vectors.mjs
 ```
 
-Current local verification (2 Jan 2027): **333 tests passed, 0 failed** and **59 vectors passed, 0 failed** on Node.js v26.0.0. The suite covers the remediation cases as well as negotiation, extraction/negation, elicitation/injection fixtures, structural checker fixtures, bundled sample verdicts, consent/redirect/CORS/size/timeout/private-URL cases, deny = zero requests, stale binding and link-slot gates, runtime default-deny consent, runtime redirected artifact/bundle responses, site/bridge actions, spec-shape validation and secret sweeps. Locally verified fixes include F-01 to F-08 and F-15 from `PROJECT_AUDIT_2027-01-02.md`; pending are F-09 (full official HTTPS/browser conformance on the exact public revision, needs authorized deploy) and F-11 (repeatable browser/E2E harness). The last authorized publish (commit `a83d60f`, 29 Dec 2026) is live at `https://peercheck-agentic-web.pages.dev/` but predates the current worktree; no deployment of the current worktree is claimed. See `DEPLOYMENT_NOTES.md` and `REMEDIATION_REPORT_2027-01-02.md`.
+Run both commands above for the current result; test and vector counts change as cases are added, so no total is hardcoded here - the command output is the verification. The suite covers the remediation cases as well as negotiation, extraction/negation, elicitation/injection fixtures, structural checker fixtures, bundled sample verdicts, consent/redirect/CORS/size/timeout/private-URL cases, deny = zero requests, stale binding and link-slot gates, runtime default-deny consent, runtime redirected artifact/bundle responses, site/bridge actions, spec-shape validation and secret sweeps. Locally verified remediation fixes include F-01 to F-08 and F-15 from `PROJECT_AUDIT_2027-01-02.md`; pending are F-09 (full official HTTPS/browser conformance re-run on the exact submitted URL) and F-11 (repeatable browser/E2E harness). PeerCheck is deployed live at https://peercheck-agentic-web.pages.dev; see `DEPLOYMENT_NOTES.md` and `REMEDIATION_REPORT_2027-01-02.md`.
 
 ## Conformance (official Stage 1 script)
 
 ```sh
 # from a clone of cognizant-ai-labs/agentic-web
 node conformance/check_site.mjs http://localhost:8000/ --files-only
-node conformance/check_site.mjs https://<live-url>/
+node conformance/check_site.mjs https://peercheck-agentic-web.pages.dev/
 ```
 
-Local result (28 Dec 2026, header-emulating server): every file check PASS (S2 WARN for loopback http, as expected locally); overall FAIL only because `--files-only` does not run the page check. That is **not a conformance PASS**. The full page check needs Chrome, which is not on the build VM, and a live HTTPS URL. No public URL is invented here, and no live deployment or full HTTPS/browser conformance result is claimed.
+PeerCheck is deployed live at https://peercheck-agentic-web.pages.dev. Run the full check against that exact URL, and re-run it on the exact submitted URL on submission day before claiming a conformance PASS — an earlier run does not cover later changes. (Historical note: a 28 Dec 2026 local `--files-only` run was not a full conformance PASS, because it did not run the page check.)
 
 ## Status
 
-Phases 3–5 are implemented locally (core checker + negotiation, network/runtime/bridge/rehearsal, gated peer exchange). Local tests and vectors pass. An earlier revision (commit `a83d60f`, 29 Dec 2026) was published with authorization and is live at `https://peercheck-agentic-web.pages.dev/`; the current worktree is ahead of that revision and is not yet deployed or submitted — see `DEPLOYMENT_NOTES.md`. Remaining before submission: authorized deploy of the current worktree, live artifact/header/CORS verification, full official conformance PASS including the page check, screenshots and Jay's demo video.
+Implemented (core checker + negotiation, network/runtime/bridge/rehearsal, gated peer exchange) and deployed live at https://peercheck-agentic-web.pages.dev. Not yet submitted. Remaining before submission: Jay's on-device check, his demo video, screenshots, live artifact/header/CORS verification, a full official conformance re-run (including the page check) on the exact submitted URL, and submission only with Jay's approval.
 
 ## Licence
 

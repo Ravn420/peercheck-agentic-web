@@ -35,7 +35,7 @@ exposes `check_peer` / `explain_verdict` site actions with the same rules.
 ## Verify your copy
 
 ```sh
-node run-vectors.mjs   # 59 vectors: Maya 7/5/2/0, negation traps, 30 offer-protocol cases,
+node run-vectors.mjs   # vectors: Maya 7/5/2/0 ready — not sent, negation traps, offer-protocol cases,
                        # homoglyph/zero-width elicitation, fail-closed unknowns
 ```
 

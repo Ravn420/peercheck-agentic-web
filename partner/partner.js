@@ -134,8 +134,8 @@ function render() {
   box.append(el("p", "◐ ALLOW-LESS · SLIP VALIDATED", "eyebrow"));
   box.append(el("h2", "Offer slip received — exactly this, nothing exact"));
   box.append(el("p",
-    `${offer.counts.asked} asked · ${offer.counts.reduced} reduced answers sent · ` +
-    `${offer.counts.withheld} withheld · 0 exact values as asked sent.`,
+    `${offer.counts.asked} asked · ${offer.counts.reduced} reduced answers ready — not sent · ` +
+    `${offer.counts.withheld} withheld · 0 exact values as asked.`,
     "accept"));
   const table = el("table");
   table.append(el("caption", "What was asked, and what this partner actually received instead"));

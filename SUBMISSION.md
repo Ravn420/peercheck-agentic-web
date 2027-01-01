@@ -19,7 +19,7 @@ PeerCheck is for people using agent sites, builders publishing interoperable age
 3. Deterministic checks inspect structure, capabilities, policy, instructions and requested fields.
 4. The result is ALLOW, ALLOW-LESS or BLOCK. The model may explain the result but cannot upgrade it.
 5. For ALLOW-LESS, the visitor reviews reduced offers and toggles fields. Any share-list change revokes prior proceed consent.
-6. A final sharing receipt records offered and withheld fields, counts, origins and the fingerprint of the checked files.
+6. A final sharing receipt records offered and withheld fields, counts, origins and the fingerprint of the checked files — ready, not sent; nothing is sent until the visitor approves.
 7. Only after explicit proceed consent can the bounded pilot link be released. BLOCK peers are never supplied to the runtime.
 
 The page also provides a one-click Maya demo, a visible agent activity trace, and a public manifest/runtime details panel.
@@ -37,11 +37,11 @@ These are the four roles declared in the shipped network artifacts. The syntheti
 
 ## Specification and conformance notes
 
-The published files use the Agentic Web manifest/network shape and the pinned MVP Profile 0.2 baseline used by this project. The negotiation surface is also represented by `peercheck-offer/v0.1` draft offer slips and 59 checked vectors, including 30 offer-protocol cases.
+The published files use the Agentic Web manifest/network shape and the pinned MVP Profile 0.2 baseline used by this project. The negotiation surface is also represented by `peercheck-offer/v0.1` draft offer slips and checked vectors, including offer-protocol cases (`node run-vectors.mjs`).
 
-Local verification on Node.js v26.0.0 is green (2 Jan 2027): **333 tests passed, 0 failed; 59 vectors passed, 0 failed**. The remediation tests cover mapped IPv6 private-address forms, trailing-dot local hosts, predicate-scoped negation, stalled response bodies, bounded deep/wide JSON traversal, default-deny consent, redirected runtime artifacts/bundles, cross-origin artifact refusal, share-toggle outbound enforcement, BYOK cookie removal, anti-framing headers and the narrowed live region.
+Verification is by command, not a hardcoded count (totals drift as cases are added): run `node tests/run_tests.mjs` and `node run-vectors.mjs` for the current result. The remediation tests cover mapped IPv6 private-address forms, trailing-dot local hosts, predicate-scoped negation, stalled response bodies, bounded deep/wide JSON traversal, default-deny consent, redirected runtime artifacts/bundles, cross-origin artifact refusal, share-toggle outbound enforcement, BYOK cookie removal, anti-framing headers and the narrowed live region.
 
-The local official check was only a header-emulating `--files-only` run. It is not a full conformance PASS. An earlier revision (commit `a83d60f`, 29 Dec 2026) is live at `https://peercheck-agentic-web.pages.dev/` with observed live artifact/header/CORS checks (see `DEPLOYMENT_NOTES.md`), but the current worktree is ahead of that revision and has no live HTTPS page check or full conformance result to claim yet.
+PeerCheck is deployed live at https://peercheck-agentic-web.pages.dev. Re-run the official full conformance check, including the page check, on the exact submitted URL on submission day before claiming a PASS; an earlier run does not cover later changes. (A 28 Dec 2026 local `--files-only` run was not a full conformance PASS.)
 
 ## Interoperability surface
 
@@ -55,7 +55,7 @@ The local official check was only a header-emulating `--files-only` run. It is n
 
 ## Measurable Maya result
 
-Maya's labelled synthetic rental enquiry asks for **7** exact fields. PeerCheck proposes **5 reduced answers**, **withholds 2**, and sends **0 exact values as asked**. The synthetic partner manager accepts less for an inspection enquiry. The values are self-declared examples, not real rental data, and this result is not evidence of adoption.
+Maya's labelled synthetic rental enquiry asks for **7** exact fields. PeerCheck proposes **5 reduced answers ready — not sent**, **withholds 2**, and includes **0 exact values as asked**; nothing is sent until the visitor approves. The synthetic partner manager can then accept less for an inspection enquiry. The values are self-declared examples, not real rental data, and this result is not evidence of adoption.
 
 ## Demo video script (under two minutes)
 
@@ -71,7 +71,7 @@ Maya's labelled synthetic rental enquiry asks for **7** exact fields. PeerCheck 
 
 **1:30–1:45 — Interoperability.** Open “View public manifest and runtime details.” Show the four agent names, networks and read-only actions. Mention that the surface is browser-local and does not claim a public MCP facade.
 
-**1:45–1:55 — Close.** Show the test evidence or README. Say: “Local tests and vectors pass. Public deployment and full HTTPS/browser conformance remain pending.”
+**1:45–1:55 — Close.** Show the test evidence or README. Say: “Tests and vectors run by command from the repo. PeerCheck is live at https://peercheck-agentic-web.pages.dev, and nothing is sent until you approve.”
 
 ## Screenshot checklist
 
@@ -84,18 +84,18 @@ Maya's labelled synthetic rental enquiry asks for **7** exact fields. PeerCheck 
 - BLOCK hostile sample showing no data sent and runtime not loaded.
 - Optional clean-browser local run showing the app served over HTTP, not opened as `file://`.
 
-Do not include API keys, personal data, browser profiles, or an invented public URL in screenshots.
+Do not include API keys, personal data, or browser profiles in screenshots.
 
-## Public deployment checklist
+## Deployment / pre-submission checklist
 
-- Obtain authorization before deploying.
-- Serve the main entry, manifest, network files, `links.json`, runtime assets and partner artifacts at stable public HTTPS URLs.
+- Deployed live at https://peercheck-agentic-web.pages.dev; submit only with Jay's approval.
+- Confirm the main entry, manifest, network files, `links.json`, runtime assets and partner artifacts are served at that stable public HTTPS URL.
 - Verify JSON/JavaScript/CSS MIME types and do not rely on opening files directly from disk.
 - Verify `_headers` is actually applied: CSP, CORS, worker and browser security headers.
 - Verify exact-origin consent, redirect rejection, public-target classification and CORS behavior at the deployed host.
 - Run the official full browser conformance check, including the page check, with a current browser.
 - Re-run `node tests/run_tests.mjs`, `node run-vectors.mjs` and `git diff --check`.
-- Capture the real deployment URL, conformance output and screenshots only after verification.
+- Capture conformance output and screenshots from the live URL only after verification.
 - Update README, evidence and status with observed results; never claim live conformance from local files alone.
 
 ## Limitations and non-claims

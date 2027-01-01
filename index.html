@@ -8,30 +8,35 @@
     <title>PeerCheck — the counter-offer layer for agent sites</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="design-motion.css">
     <link rel="modulepreload" href="checker.js">
     <link rel="modulepreload" href="peercheck-negotiate.js">
     <link rel="modulepreload" href="check-runner.js">
     <link rel="modulepreload" href="peer-fetch.js">
     <link rel="modulepreload" href="state.js">
+    <script type="module" src="design-motion.js"></script>
     <script type="module" src="app.js"></script>
     <script type="module" src="site.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#rehearse">Skip to rehearsal</a>
-    <header>
-      <p class="brand"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck<small>THE COUNTER-OFFER LAYER FOR AGENT SITES</small></span></p>
-      <p class="sealed-pill"><span aria-hidden="true">◐</span> ALLOW-LESS FIRST</p>
-      <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <button type="button" class="nav-modal-trigger" data-modal-target="assistant">Ask PeerCheck</button> <button type="button" class="nav-modal-trigger" data-modal-target="how">How it works</button> <a href="#kit">Kit &amp; docs</a></nav>
+    <header class="site-nav">
+      <a class="brand" href="#top" aria-label="PeerCheck home"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck</span></a>
+      <nav aria-label="Main"><a href="#rehearse">Demo</a> <a data-modal-target="assistant" href="#assistant">Ask PeerCheck</a> <a data-modal-target="how" href="#how">How it works</a> <a href="#verdict">Receipts</a></nav>
+      <button type="button" id="nav-ai-settings" class="secondary nav-settings" data-action="open-ai-settings">⚙ AI model settings</button>
     </header>
-    <main>
-      <section class="intro">
-        <p class="eyebrow">REHEARSE IT. SHARE LESS. NOT YES. NOT NO. LESS.</p>
-        <h1>Practice saying no to an agent.</h1>
-        <div class="quick-actions" aria-label="Quick actions">
-          <a class="quick-action quick-action-primary" href="#rehearse"><span class="quick-action-icon" aria-hidden="true">◐</span><span><strong>Rehearse an ask</strong><small>See what would be shared before it moves.</small></span></a>
-          <button type="button" class="quick-action" data-modal-target="agent-details"><span class="quick-action-icon" aria-hidden="true">⌘</span><span><strong>Inspect the network</strong><small>Manifest, runtime, and interoperability details.</small></span></button>
-          <button type="button" class="quick-action" data-modal-target="assistant"><span class="quick-action-icon" aria-hidden="true">✦</span><span><strong>Ask for help</strong><small>Understand a result without changing it.</small></span></button>
+    <main id="top">
+      <section class="intro hero" aria-labelledby="hero-heading">
+       <div class="hero-copy">
+        <p class="eyebrow">CONSENT LAYER FOR AGENT-TO-AGENT</p>
+        <h1 id="hero-heading">Practice saying <span class="hero-no">no</span> to an agent.</h1>
+        <p class="hero-sub"><strong>Not a verdict on a site. A counter-offer on an ask.</strong></p>
+        <div class="hero-ctas">
+          <button type="button" id="hero-guided-run" data-action="start-guided-run" data-guided-start>Start guided run</button>
+          <a class="hero-ghost" href="#rehearse" id="hero-check-real" data-action="check-real-site" data-guided-real-site>Check a real site</a>
         </div>
+        <p class="hero-microline">No data sent yet · You approve every ask</p>
+        <p id="guided-step-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
         <div class="tour" aria-label="Judge tour, three stops">
           <p class="tour-title">45-second tour</p>
           <button type="button" id="demo-button" class="demo-button">Try the 60-second demo</button>
@@ -46,13 +51,63 @@
         <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,
            live location and exact income to a rental listing at enquiry stage. PeerCheck rehearsed the ask first
            and counter-offered an age band, suburb, relay address, first name and income band —
-           <strong>7 asked · 5 reduced answers sent · 2 withheld · 0 exact values as asked sent</strong> —
-           and our labelled synthetic partner manager accepted less for an inspection enquiry.</p>
+           <strong>7 asked · 5 reduced answers ready — not sent · 2 withheld · 0 exact values as asked</strong> —
+           ready for our labelled synthetic partner manager to accept less for an inspection enquiry,
+           with nothing sent until you approve.</p>
         <p><strong>Not a verdict on a site. A counter-offer on an ask</strong> — over data granularity, for a stage, withheld named. PeerCheck does not decide that a peer is trusted in general; it decides what this peer may receive for this task.</p>
         <p class="note">Synthetic sample — nothing outside this site contacted yet. Answers are self-declared and
            unverified; reduced is not anonymous. PeerCheck is a decision aid and machine-readable offer, not a vault:
            it sends nothing on your behalf.</p>
+
+       </div>
+       <article class="neg-card" id="negotiation-card" data-state="sample" data-verdict="ALLOW-LESS" data-pc-motion data-pc-verdict-card data-pc-stage="verdict" data-pc-approved="false" aria-labelledby="neg-card-heading">
+        <div class="neg-card-head">
+          <div><p class="eyebrow">LIVE NEGOTIATION</p><h2 id="neg-card-heading" data-neg="peer-label">Maya&rsquo;s rental enquiry <span class="neg-sample-label">(labelled synthetic sample)</span></h2></div>
+          <span class="neg-status" id="neg-status" role="status" data-neg="status" data-neg-status>Counter-offer ready — not sent</span>
+        </div>
+        <div class="neg-flow" data-neg="flow" data-neg-flow data-stage="verdict" aria-hidden="true">
+          <div class="pc-beam-track" data-pc-beam><span data-pc-beam-fill></span><span data-pc-packet></span></div>
+          <div class="neg-node" data-node="you" data-pc-node="you"><span class="neg-node-icon">◉</span><span>You</span></div>
+          <div class="neg-beam" data-beam="you-peercheck"><span class="neg-fill"></span><span class="neg-packet"></span></div>
+          <div class="neg-node is-active" data-node="peercheck" data-pc-node="peercheck"><span class="neg-node-icon">◐</span><span>PeerCheck</span></div>
+          <div class="neg-beam" data-beam="peercheck-peer"><span class="neg-fill"></span><span class="neg-packet"></span></div>
+          <div class="neg-node" data-node="peer" data-pc-node="peer"><span class="neg-node-icon">⬡</span><span data-neg="peer-name">Peer site</span></div>
+        </div>
+        <p class="neg-asked" data-neg="asked-label"><span data-neg="asked-count" data-neg-count="asked">7</span> fields asked</p>
+        <div class="neg-pills" role="status" aria-label="Verdict status">
+          <span class="neg-pill pill-allow" data-verdict-pill="ALLOW" data-neg-pill="ALLOW">● ALLOW</span>
+          <span class="neg-pill pill-less is-selected" aria-current="true" data-verdict-pill="ALLOW-LESS" data-neg-pill="ALLOW-LESS">◐ ALLOW-LESS</span>
+          <span class="neg-pill pill-block" data-verdict-pill="BLOCK" data-neg-pill="BLOCK">⬣ BLOCK</span>
+        </div>
+        <dl class="neg-stats" aria-label="Negotiation counts">
+          <div><dt>Asked</dt><dd data-neg="stat-asked" data-neg-count="asked">7</dd></div>
+          <div><dt>Reduced</dt><dd data-neg="stat-reduced" data-neg-count="reduced">5</dd></div>
+          <div><dt>Withheld</dt><dd data-neg="stat-withheld" data-neg-count="withheld">2</dd></div>
+          <div><dt>Exact offered</dt><dd data-neg="stat-exact" data-neg-count="exact">0</dd></div>
+        </dl>
+        <p class="neg-withheld" data-neg="withheld-line" data-neg-withheld>Withheld — never sent: mobile phone number · live precise location (GPS)</p>
+        <p class="sr-only">Verdict: <span data-neg-verdict>ALLOW-LESS</span></p>
+        <div data-pc-receipt aria-label="Receipt summary"></div>
+        <details class="neg-review" id="hero-review-details">
+          <summary>Review details</summary>
+          <div data-neg="review-rows">
+            <p><strong>Reduced answers offered:</strong> age band · suburb · relay address · first name · income band</p>
+            <p><strong>Withheld:</strong> mobile phone number · live precise location (GPS)</p>
+            <p class="note">Sample values shown until a real check runs; this card then reflects that check&rsquo;s actual state. Nothing is sent before your approval.</p>
+          </div>
+        </details>
+       </article>
       </section>
+      <div class="quick-actions" aria-label="Quick actions">
+        <a class="quick-action quick-action-primary" href="#rehearse"><span class="quick-action-icon" aria-hidden="true">◐</span><span><strong>Rehearse an ask</strong><small>See what would be shared before it moves.</small></span></a>
+        <button type="button" class="quick-action" data-modal-target="agent-details"><span class="quick-action-icon" aria-hidden="true">⌘</span><span><strong>Inspect the network</strong><small>Manifest, runtime, and interoperability details.</small></span></button>
+        <button type="button" class="quick-action" data-modal-target="assistant"><span class="quick-action-icon" aria-hidden="true">✦</span><span><strong>Ask for help</strong><small>Understand a result without changing it.</small></span></button>
+      </div>
+      <ul class="trust-strip" aria-label="Trust basics">
+        <li>Demo works with no key</li>
+        <li>Your key is stored in your browser, sent only to your chosen provider</li>
+        <li>Consent before contact</li>
+      </ul>
 
       <section id="rehearse" aria-labelledby="rehearse-heading" tabindex="-1">
         <p class="eyebrow">◐ COUNTER-OFFER</p>
@@ -62,7 +117,7 @@
         </fieldset>
         <div class="field">
           <label for="peer-url">Or rehearse your own site — paste an agent site URL</label>
-          <input id="peer-url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" autocapitalize="off" spellcheck="false" enterkeyhint="go"
+          <input id="peer-url" name="peer-url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" autocapitalize="off" spellcheck="false" enterkeyhint="go"
                  aria-describedby="peer-url-help">
           <p id="peer-url-help" class="note">PeerCheck asks consent before contacting it, then fetches only its
              agent-manifest.json (the file that declares its agents) and network file. If that site cannot be read
@@ -86,7 +141,7 @@
           </ol>
           <p class="note trace-note">This trace describes the page’s gated workflow. The deterministic checker decides the verdict; the assistant can explain it but cannot bypass approval.</p>
         </section>
-        <div id="verdict" hidden aria-label="Rehearsal result"></div>
+        <div id="verdict" tabindex="-1" aria-label="Rehearsal result"><p class="note receipt-empty">No receipt yet — run a rehearsal above. Your receipt will appear here, ready — not sent; nothing is sent until you approve.</p></div>
       </section>
 
       <dialog id="agent-details" class="modal-dialog utility-dialog agent-details" aria-labelledby="agent-details-heading">
@@ -111,8 +166,8 @@
         <p>Chat with the agent crew. The deterministic verdict above is decided by code; a model may explain it
            but can never upgrade a BLOCK. Your messages go to the model provider you choose under the ⚙ AI model settings button
            (the separate ⚙ Developer button only shows a technical trace — it is not where keys go);
-           with no key, a labelled scripted demo answers. Your key, if you add one, goes only to your chosen
-           router — never to a peer, and PeerCheck has no server.</p>
+           with no key, a labelled scripted demo answers. Your key, if you add one, is stored in your browser and sent only to your chosen
+           provider — never to a peer, and PeerCheck has no server.</p>
         <details class="byok-help">
           <summary>If your own key does not work</summary>
           <ul>

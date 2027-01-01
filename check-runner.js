@@ -8,10 +8,16 @@ import { fetchPeerArtifacts, fetchSampleArtifacts, classifyTargetUrl } from "./p
 
 const failedRun = (reason, extra = {}) => ({ ok: false, reason, contacted: false, ...extra });
 
-/** Peer URL the runtime link slot expects: <base>/<network_name>. */
+/** Peer URL the runtime link slot expects: <base>/<network_name>.
+ *  Defence in depth behind the checker's name whitelist: a network name
+ *  outside ^[A-Za-z0-9_-]+$ (e.g. "//evil.example/x") must never resolve
+ *  cross-origin, so fall back to the consented base URL itself. */
 export function peerLinkUrl(baseUrl, networkName) {
   if (!baseUrl || !networkName) return baseUrl || null;
-  return new URL(networkName, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`).href;
+  if (!/^[A-Za-z0-9_-]+$/.test(networkName)) return baseUrl;
+  const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  const url = new URL(networkName, base);
+  return url.origin === new URL(base).origin ? url.href : baseUrl;
 }
 
 /**

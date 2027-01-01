@@ -535,3 +535,130 @@ footer p strong{color:var(--ink)}
 /* P0 phone fixes: modal scroll must not chain to the page behind it. */
 #agent-app .ns-modal{overscroll-behavior:contain}
 #agent-app .ns-modal-card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+/* ===== New design lane 1 (2027-01-02): slim nav + negotiation-card hero =====
+   Tokens per BRAINSTORM winner spec. Layout layer over existing state
+   machine; overscroll/touch-action rules above preserved untouched. */
+:root{
+  --bg:#050B16; --ink:#fff; --muted:#9FB3C8;
+  --cyan:#22D3EE; --amber:#F59E0B; --green:#34D399; --red:#F87171; --block:#F87171;
+  --cyan-rgb:34 211 238; --amber-rgb:245 158 11; --block-rgb:248 113 113;
+  --panel:rgb(255 255 255/.05); --panel-2:rgb(255 255 255/.06);
+  --radius:20px; --radius-bar:20px; --max:1240px;
+}
+.site-nav{position:sticky;top:0;z-index:20;gap:20px;padding-block:12px;
+  background:rgb(5 11 22/.88);backdrop-filter:blur(10px)}
+.site-nav .brand{color:var(--ink);text-decoration:none;font-size:1.2rem}
+.site-nav nav{margin-left:auto}
+.nav-settings{min-height:48px;border-radius:14px;padding:10px 16px}
+.hero{display:grid;gap:28px;align-items:center;margin-top:clamp(12px,3vw,36px)}
+@media (min-width:1024px){.hero{grid-template-columns:45fr 55fr;gap:clamp(28px,4vw,56px)}}
+.hero-copy{display:grid;gap:18px;align-content:center}
+.hero-copy h1{font-size:clamp(44px,6vw,76px);max-width:11ch}
+.hero-no{color:var(--cyan);text-decoration:underline;text-decoration-thickness:.07em;text-underline-offset:.12em}
+.hero-sub{font-size:clamp(1.15rem,2.4vw,1.45rem);color:var(--muted);max-width:34ch}
+.hero-ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.hero-ctas button,.hero-ghost{min-height:56px;border-radius:14px;padding:14px 24px;font-weight:850;font-size:1.02rem}
+.hero-ghost{display:inline-flex;align-items:center;border:2px solid var(--line-strong);color:var(--ink);text-decoration:none;background:rgb(255 255 255/.04)}
+.hero-ghost:hover{border-color:var(--cyan);color:var(--cyan)}
+.hero-microline{color:var(--muted);font-weight:700}
+.hero-copy .tour{margin-top:6px}
+.neg-card{border:1px solid var(--line-strong);border-radius:20px;padding:clamp(18px,3vw,28px);
+  background:linear-gradient(180deg,rgb(255 255 255/.06),rgb(255 255 255/.04));
+  box-shadow:0 24px 60px rgb(0 0 0/.45);display:grid;gap:16px;min-width:0}
+.neg-card-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+.neg-card-head h2{font-size:clamp(1.25rem,2.6vw,1.7rem)}
+.neg-sample-label{color:var(--muted);font-size:.72em;font-weight:700}
+.neg-status{border:1px solid var(--amber);color:var(--amber);border-radius:999px;
+  padding:7px 14px;font-weight:850;font-size:.85rem;background:rgb(var(--amber-rgb)/.08);white-space:nowrap}
+.neg-card[data-verdict="ALLOW"] .neg-status{border-color:var(--cyan);color:var(--cyan);background:rgb(var(--cyan-rgb)/.08)}
+.neg-card[data-verdict="BLOCK"] .neg-status,.neg-card[data-state="blocked"] .neg-status{border-color:var(--red);color:var(--red);background:rgb(var(--block-rgb)/.08)}
+.neg-flow{display:flex;align-items:center;gap:8px;padding:14px 10px;border:1px solid var(--line);border-radius:14px;background:rgb(255 255 255/.03)}
+.neg-node{display:grid;justify-items:center;gap:4px;min-width:64px;color:var(--muted);font-size:.78rem;font-weight:800;text-align:center}
+.neg-node-icon{width:42px;height:42px;border:2px solid var(--line-strong);border-radius:50%;display:grid;place-items:center;font-size:1.15rem;background:var(--bg)}
+.neg-node.is-active{color:var(--ink)}
+.neg-node.is-active .neg-node-icon{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 4px rgb(var(--cyan-rgb)/.12),0 0 14px rgb(var(--cyan-rgb)/.4)}
+.neg-beam{position:relative;flex:1;height:4px;border-radius:999px;background:var(--line)}
+.neg-fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:999px;background:var(--cyan);transition:width .6s ease}
+.neg-beam[data-beam="you-peercheck"] .neg-fill{width:100%}
+/* Packet crosses to peer only after Proceed + contact consent (lane 2 sets data-stage="contacting"). */
+.neg-card[data-stage="contacting"] .neg-beam[data-beam="peercheck-peer"] .neg-fill,
+.neg-flow[data-stage="contacting"] .neg-beam[data-beam="peercheck-peer"] .neg-fill{width:100%}
+.neg-packet{position:absolute;top:50%;left:0;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px rgb(var(--cyan-rgb)/.8);opacity:0}
+.neg-flow[data-stage="checking"] .neg-beam[data-beam="you-peercheck"] .neg-packet,
+.neg-flow[data-stage="contacting"] .neg-beam[data-beam="peercheck-peer"] .neg-packet{animation:flow-travel .6s ease}
+.neg-asked{color:var(--muted);font-weight:800}
+.neg-pills{display:flex;flex-wrap:wrap;gap:10px}
+.neg-pill{border:1px solid var(--line-strong);border-radius:999px;padding:9px 16px;font-weight:900;letter-spacing:.06em;color:var(--muted);cursor:default;user-select:none}
+.neg-pill.is-selected.pill-allow{border-color:var(--cyan);color:var(--on-cyan);background:var(--cyan)}
+.neg-pill.is-selected.pill-less{border-color:var(--amber);color:#2A1800;background:var(--amber)}
+.neg-pill.is-selected.pill-block{border-color:var(--red);color:#2A0505;background:var(--red)}
+.neg-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0}
+.neg-stats div{border:1px solid var(--line);border-radius:14px;padding:12px;background:rgb(255 255 255/.03);text-align:center}
+.neg-stats dt{color:var(--muted);font-size:.72rem;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
+.neg-stats dd{margin:2px 0 0;font-size:clamp(1.7rem,4vw,2.4rem);font-weight:950;font-variant-numeric:tabular-nums}
+.neg-stats div:nth-child(2) dd{color:var(--green)}
+.neg-stats div:nth-child(3) dd{color:var(--amber)}
+.neg-withheld{color:var(--amber);font-weight:750}
+.neg-review{border-top:1px solid var(--line);padding-top:6px}
+.neg-review summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:850;color:var(--cyan)}
+.neg-review div{display:grid;gap:10px;color:var(--muted)}
+.neg-review strong{color:var(--ink)}
+.trust-strip{display:grid;gap:10px;list-style:none;margin:0 0 clamp(8px,2vw,20px);padding:14px 18px;
+  border:1px solid var(--line);border-radius:20px;background:rgb(255 255 255/.04);color:var(--muted);font-weight:750}
+.trust-strip li{display:flex;gap:10px;align-items:center}
+.trust-strip li::before{content:"✓";color:var(--green);font-weight:950}
+@media (min-width:760px){.trust-strip{grid-template-columns:repeat(3,1fr);text-align:center}.trust-strip li{justify-content:center}}
+@media (max-width:639px){
+  .hero{grid-template-columns:1fr}
+  .hero-ctas button,.hero-ghost{flex:1 1 100%;justify-content:center}
+  .site-nav{gap:10px}.site-nav nav{order:3;width:100%;margin-left:0}
+  .nav-settings{margin-left:auto}
+  .neg-node{min-width:52px;font-size:.7rem}.neg-node-icon{width:36px;height:36px}
+  .neg-stats{gap:8px}.neg-stats div{padding:10px 4px}
+  .neg-status{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){.neg-packet{animation:none!important}.neg-fill{transition:none}}
+@media print{.site-nav,.hero-ctas,.trust-strip{display:none!important}.neg-card{border-color:#000;background:#fff;color:#000}}
+
+/* ===== Integration (2027-01-02): guided modal + motion overlay + single settings ===== */
+#agent-app .ns-settings>summary{display:none} /* nav #nav-ai-settings is the single entry */
+.neg-flow{position:relative}
+.pc-beam-track{position:absolute;left:12%;right:12%;top:26px;height:4px;border-radius:999px;pointer-events:none}
+.pc-beam-track [data-pc-packet]{z-index:2}
+.neg-card [data-pc-receipt]:empty{display:none}
+.guided-modal{width:min(calc(100% - 2rem),46rem);max-height:min(92dvh,56rem);overflow:auto;
+  overscroll-behavior:contain;background:#071120;color:#fff;border:1px solid var(--line-strong);
+  border-radius:20px;padding:clamp(16px,3vw,28px);box-shadow:0 24px 60px rgb(0 0 0/.6)}
+.guided-modal::backdrop{background:rgb(2 6 14/.72);backdrop-filter:blur(4px)}
+.guided-modal h2,.guided-modal h3{color:#fff}
+.guided-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.guided-close{min-height:48px;border-radius:14px}
+.guided-progress{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:16px 0;padding:0}
+.guided-progress-step{border:1px solid var(--line-strong);border-radius:999px;padding:7px 12px;
+  color:var(--muted);font-weight:800;font-size:.82rem}
+.guided-progress-step.is-current{border-color:var(--cyan);color:#04222B;background:var(--cyan)}
+.guided-progress-step.is-complete{border-color:var(--green);color:var(--green)}
+.guided-step-panel{overscroll-behavior:contain;display:grid;gap:14px;padding-block:8px}
+.guided-step-panel[hidden]{display:none}
+.guided-actions{position:sticky;bottom:0;display:flex;gap:12px;flex-wrap:wrap;
+  padding:14px 0 4px;background:linear-gradient(180deg,transparent,#071120 32%)}
+.guided-actions button{min-height:56px;border-radius:14px;flex:1 1 auto;touch-action:manipulation}
+.guided-summary-rows{display:grid;gap:10px}
+.guided-summary-row{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0;
+  background:rgb(255 255 255/.04);color:#fff}
+.guided-summary-row span{color:var(--muted)}
+.guided-terminal{border:1px solid var(--red);border-radius:14px;padding:16px;
+  background:rgb(var(--block-rgb)/.08);color:#fff}
+.guided-done-summary{display:grid;gap:10px;color:#fff}
+@media (max-width:639px){
+  .guided-modal{width:100%;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:0}
+  .guided-progress-step{padding:6px 9px;font-size:.74rem}
+}
+
+/* Lane C: visible Receipts target before first run (placeholder replaced on render) */
+.receipt-empty{border:1px dashed var(--line);border-radius:14px;padding:14px 16px;color:var(--muted)}
+#verdict:focus-visible{outline:2px solid var(--cyan);outline-offset:4px}
+
+/* Merge: PC quick-actions row spans the desktop main grid under the hero. */
+main>.quick-actions{grid-column:1/-1;margin-block:18px}

@@ -6,7 +6,7 @@
 // peers are never supplied. Peer text is rendered with textContent only;
 // there is no innerHTML anywhere in this file.
 
-import { SAMPLES, fieldLabel, buildOffer, countsLine } from "./checker.js";
+import { SAMPLES, fieldLabel, buildOffer } from "./checker.js";
 import { MAYA_SYNTHETIC_VALUES } from "./peercheck-negotiate.js";
 import { runSampleCheck, runUrlCheck } from "./check-runner.js";
 import { classifyTargetUrl } from "./peer-fetch.js";
@@ -14,7 +14,12 @@ import {
   state, recordResult, recordCheckConsent, consentFor,
   recordProceedConsent, clearProceedConsent, clearStoredPeerLink,
   currentShareLists, setShareChoice,
+  GUIDED_STEPS, guidedStepAllowed, setGuided,
+  resultCounts, resultCountsLine, beginCheck, isCurrentCheck,
+  captureProceedBinding, clearProceedBinding, verifyProceedBinding,
+  crossingAllowed,
 } from "./state.js";
+import { setStage as motionSetStage, enterVerdict, stampReceipt, renderReceiptStrip } from "./design-motion.js";
 
 const PARTNER_ORIGIN = "https://peercheck-rental-partner.pages.dev";
 
@@ -37,6 +42,7 @@ const logConsent = (entry) => consentLog.push(entry);
 const $ = (id) => document.getElementById(id);
 const picker = $("sample-picker"), urlInput = $("peer-url"), verdictBox = $("verdict");
 const verdictSummary = $("verdict-summary");
+const guidedStepLive = $("guided-step-live"); // aria-live step announcer (index.html)
 const checkButton = $("check-button"), checkStatus = $("check-status");
 const traceList = $("trace-list"), traceStatus = $("trace-status");
 const consentDialog = $("consent-dialog"), consentText = $("consent-text");
@@ -75,10 +81,10 @@ const openModal = (dialog) => {
   const initialFocus = dialog.querySelector("[autofocus]") || dialog.querySelector("[data-modal-close]") || dialog.querySelector("button, a[href], input, select, textarea");
   initialFocus?.focus({ preventScroll: true });
 };
-const closeModal = (dialog) => {
+const closeModal = (dialog, immediate = false) => {
   if (!dialog?.open || dialog.classList.contains("is-closing")) return;
   dialog.classList.add("is-closing");
-  const delay = reducedMotion.matches ? 0 : MODAL_CLOSE_MS;
+  const delay = immediate || reducedMotion.matches ? 0 : MODAL_CLOSE_MS;
   window.setTimeout(() => {
     dialog.classList.remove("is-closing");
     if (dialog.open) dialog.close();
@@ -127,6 +133,35 @@ const scrollTo = (node, block = "start") => {
   node?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block });
 };
 const labelList = (fields) => fields.map(fieldLabel).join(", ");
+// Design motion (lane 3): approved=true ONLY after Proceed + a FRESH runtime
+// contact-consent event (or real peer reply) bound to the current result id
+// + checked origin. Nodes already in the DOM when Proceed was allowed are
+// baselined, so a stale .ns-consent-done/.ns-peer-reply from a prior turn
+// can never cross the packet. Pre-approval packet stops at PeerCheck by
+// construction in design-motion.js.
+let crossingCapture = null; // {resultId, origin, baseline:Set<Node>, crossed:bool}
+const freshCrossingNode = (selector, textIncludes) => {
+  if (!crossingCapture) return null;
+  return [...document.querySelectorAll(selector)].find((n) =>
+    !crossingCapture.baseline.has(n) && (!textIncludes || n.textContent.includes(textIncludes))) || null;
+};
+const motionApproved = () => !!crossingCapture?.crossed && crossingAllowed({
+  capture: crossingCapture, binding: state.binding, result: state.lastResult, freshEvent: true,
+});
+/** Baseline existing consent/reply nodes and bind crossing to this result. */
+function armCrossing() {
+  crossingCapture = {
+    resultId: state.binding?.resultId ?? null,
+    origin: state.binding?.origin || state.lastResult?.origin || null,
+    baseline: new Set(document.querySelectorAll(".ns-consent-done, .ns-peer-reply")),
+    crossed: false,
+  };
+}
+const disarmCrossing = () => { crossingCapture = null; };
+function motionStage(stage, approved = motionApproved()) {
+  try { motionSetStage(stage, { approved }); } catch { /* motion never blocks flow */ }
+  document.querySelectorAll("[data-neg-flow]").forEach((n) => { n.dataset.stage = stage; });
+}
 /** Subtle entrance/feedback motion; fully off under prefers-reduced-motion. */
 const animateIn = (node, keyframes = [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }]) => {
   if (!node || reducedMotion.matches || !node.animate) return;
@@ -166,7 +201,7 @@ function updateTrace(stage = -1, status = "Ready", terminal = false) {
 }
 
 /** Any share-list or consent change revokes proceed consent + stored link. */
-const resetProceed = () => { clearProceedConsent(); clearStoredPeerLink(); };
+const resetProceed = () => { clearProceedConsent(); clearStoredPeerLink(); disarmCrossing(); };
 
 // --- Sample picker ------------------------------------------------------------
 let suppressAutoCheck = false;
@@ -237,6 +272,9 @@ const listsFor = (result) => (result === state.lastResult ? currentShareLists(st
     ...(result.share || []).filter((f) => state.shareChoices[f] === false)
       .map((field) => ({ field, counter: null, byVisitor: true }))],
 });
+/** Shared counts (state.js resultCounts) for the visitor's current toggles. */
+const countsFor = (result, lists = null) =>
+  resultCounts(result, result ? (lists || listsFor(result)).share : []);
 
 // --- Verdict rendering ----------------------------------------------------------
 /**
@@ -265,7 +303,8 @@ function renderHero({ verdict, eyebrow, checkpoint, label, summary, extra }) {
 function render(result, { focusHeading = false } = {}) {
   if (result.displayState === "UNREADABLE") { renderUnreadable(result); return; }
   const meta = VERDICT_META[result.verdict];
-  const counts = result.verdict === "ALLOW-LESS" ? countsLine(result) : null;
+  const counts = result.verdict === "ALLOW-LESS"
+    ? resultCountsLine(result, listsFor(result).share) : null;
   const heading = renderHero({
     verdict: result.verdict,
     eyebrow: meta.eyebrow,
@@ -357,6 +396,8 @@ function render(result, { focusHeading = false } = {}) {
   animateIn(verdictBox.querySelector(".verdict-hero"));
   if (focusHeading) heading.focus();
   scrollApprovalIntoView();
+  guidedOnResult(result);
+  updateNegotiationCard(result);
 }
 
 /** Jump links under the verdict so buried sections are one tap away. */
@@ -392,7 +433,7 @@ function renderToggles(result) {
       renderProceed(result, lists);
       pulse($("receipt")); pulse($("offer-slip"));
       announce(`Sharing ${lists.share.length} reduced answer${lists.share.length === 1 ? "" : "s"}; ` +
-        `${lists.withheld.length} withheld \u2014 never sent. Receipt and offer slip updated. ` +
+        `${countsFor(result, lists).withheld} withheld with no counter-offer \u2014 never sent. Receipt and offer slip updated. ` +
         "Proceed consent reset: you will be asked again before anything is released.");
     });
     label.append(box, el("span", null, withheldEntry
@@ -429,8 +470,7 @@ function renderReceipt(result, lists = listsFor(result)) {
   const receiptBox = $("receipt");
   if (!receiptBox) return;
   const { share, withheld } = lists;
-  const reducedCount = withheld.filter((entry) => entry.counter && share.includes(entry.counter)).length;
-  const exactSentCount = result.verdict === "BLOCK" ? 0 : result.asks.filter((field) => share.includes(field)).length;
+  const counts = countsFor(result, lists);
   const receiptHead = el("div", "receipt-head");
   receiptHead.append(el("h4", null, "Final sharing receipt"),
     el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO DATA SENT ✓" : "◐ WITHHELD ✓"));
@@ -445,7 +485,7 @@ function renderReceipt(result, lists = listsFor(result)) {
           : `${fieldLabel(w.field)}${w.byVisitor ? " (your toggle)" : ""}`).join("; ")
       : "nothing"],
     ["Blocked outright", result.blocked.length ? labelList(result.blocked) : "nothing"],
-    ["Reduced vs exact", `${reducedCount} reduced answer${reducedCount === 1 ? "" : "s"}; ${exactSentCount} exact value${exactSentCount === 1 ? "" : "s"} as asked sent`],
+    ["Reduced vs exact", `${counts.reduced} reduced answer${counts.reduced === 1 ? "" : "s"} ready — not sent; ${counts.withheld} withheld with no counter-offer; ${counts.exact} exact value${counts.exact === 1 ? "" : "s"} as asked`],
     ["Origins contacted", result.originsContacted.join(", ") || "none"],
     ["Consent log (requests this page made)", consentLog.length ? consentLog.join(" · ") : "none recorded"],
     ["Checked at", result.checkedAt],
@@ -460,6 +500,8 @@ function renderReceipt(result, lists = listsFor(result)) {
       ? "Synthetic rehearsal receipt — values are labelled examples, self-declared and unverified."
       : "Receipt from the published peer artifacts checked; files could change between rehearsal and call."),
     el("p", "note", result.receipt.toctou));
+  document.querySelectorAll("[data-pc-receipt]").forEach((n) => renderReceiptStrip(n));
+  stampReceipt();
 }
 
 function renderProceed(result, lists = null) {
@@ -493,10 +535,12 @@ function renderProceed(result, lists = null) {
   bar.append(
     button("Proceed — with reduced answers only…", "proceed-button", () => {
       const { share, withheld } = lists || listsFor(result);
+      // Bind this dialog to this result + share list; Allow verifies it.
+      captureProceedBinding(result, share);
       proceedText.textContent =
         `Release ${result.label} to the pilot agent for one short, read-only question? ` +
         `Share list: ${shareListText(share)}. ` +
-        `Withheld: ${withheld.length ? labelList(withheld.map((w) => w.field)) : "nothing"}. ` +
+        `Exact values withheld: ${withheld.length ? labelList(withheld.map((w) => w.field)) : "nothing"}. ` +
         `Checked files fingerprint: ${result.fingerprint}. Files could change between check and call; ` +
         "the pilot sends no exact fields, keys or payment details, and the peer's reply is treated as untrusted data.";
       openModal(proceedDialog);
@@ -521,22 +565,26 @@ const withWatchdog = (promise, ms = 25000) => Promise.race([
 async function checkSample({ focusHeading = false } = {}) {
   const sampleId = state.pickedSample; // captured: a later pick cannot rebind this run
   const runToken = ++sampleCheckToken;
-  const isStale = () => runToken !== sampleCheckToken || state.pickedSample !== sampleId;
+  // Sequence guard + clear proceed binding/consent/crossing on check start.
+  const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink();
+  const isStale = () => runToken !== sampleCheckToken || state.pickedSample !== sampleId || !isCurrentCheck(seq);
+  motionStage("checking", false);
   updateTrace(0, "Discovering synthetic peer");
   setBusy(true, "Fetching the bundled sample from this site and running deterministic checks\u2026");
   try {
     updateTrace(1, "Inspecting published capabilities");
     const run = await withWatchdog(runSampleCheck(sampleId));
     if (isStale()) return; // superseded while in flight: discard, never render/bind
-    if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); return; }
+    if (!run.ok) { clearProceedBinding(); showMessage(`Sample check could not run: ${run.reason}`); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); return; }
     updateTrace(2, "Analyzing the request");
     logConsent(`synthetic sample rehearsed same-origin (${sampleId}); 0 external requests`);
-    recordResult(run.result, { peerUrl: run.peerUrl, sample: sampleId, origin: run.result.origin, checkConsent: "sample" });
+    if (!recordResult(run.result, { peerUrl: run.peerUrl, sample: sampleId, origin: run.result.origin, checkConsent: "sample", checkSeq: seq })) return;
     clearStoredPeerLink();
     render(run.result, { focusHeading });
     setBusy(false, `Checked ${run.result.label}: ${run.result.verdict}. Nothing outside this site was contacted.`);
   } catch (error) {
     if (isStale()) return;
+    clearProceedBinding();
     showMessage(`Sample check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
     updateTrace(-1, "Could not complete \u2014 nothing sent");
     setBusy(false, "");
@@ -544,18 +592,21 @@ async function checkSample({ focusHeading = false } = {}) {
 }
 
 async function checkTyped(typed, origin) {
+  const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink();
+  motionStage("checking", false);
   updateTrace(0, "Discovering peer origin");
-  setBusy(true, `Contacting ${origin} for its agent-manifest.json and network file only…`);
+  setBusy(true, `Contacting ${origin} for its agent-manifest.json and network file only\u2026`);
   try {
     updateTrace(1, "Inspecting published capabilities");
     const run = await withWatchdog(runUrlCheck(typed, {
       pageOrigin: location.origin,
       consent: { origin, allowed: true },
     }));
-    if (!run.ok) { showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); updateTrace(-1, "Could not complete — nothing sent"); setBusy(false, ""); return; }
+    if (!isCurrentCheck(seq)) return; // stale result discarded
+    if (!run.ok) { clearProceedBinding(); showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); return; }
     updateTrace(2, "Analyzing the request");
     logConsent(`consented GET of agent files from ${run.origin}`);
-    recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
+    if (!recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed", checkSeq: seq })) return;
     clearStoredPeerLink();
     render(run.result);
     if (run.needsReconsent) {
@@ -568,13 +619,15 @@ async function checkTyped(typed, origin) {
         "Nothing was fetched from that origin. Allow PeerCheck to check that origin instead " +
         "(same limits: agent-manifest.json and network file only, no personal data)?";
       setBusy(false, `Network file on ${run.needsReconsent.origin}; nothing fetched there pending your consent.`);
-      openModal(consentDialog);
+      motionStage("consent", false); openModal(consentDialog);
       return;
     }
     setBusy(false, `Checked ${origin}: ${run.result.verdict}. Origins contacted: ${run.result.originsContacted.join(", ")}.`);
   } catch (error) {
+    if (!isCurrentCheck(seq)) return;
+    clearProceedBinding();
     showMessage(`Check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
-    updateTrace(-1, "Could not complete — nothing sent");
+    updateTrace(-1, "Could not complete \u2014 nothing sent");
     setBusy(false, "");
   }
 }
@@ -603,7 +656,7 @@ checkButton.addEventListener("click", () => {
     `PeerCheck would contact ${classified.origin} and fetch only its agent-manifest.json and network file ` +
     "(a plain GET, no personal data, no cookies). Redirects are refused: if that site redirects, no other " +
     "origin is contacted and the check fails closed. Declining means 0 requests made.";
-  openModal(consentDialog);
+  motionStage("consent", false); openModal(consentDialog);
 });
 
 // --- Dialogs: consent, proceed, partner -------------------------------------------
@@ -638,7 +691,7 @@ consentDialog.addEventListener("cancel", (event) => {
   $("consent-decline").click();
 });
 for (const [dialog, onDismiss] of [
-  [proceedDialog, () => setBusy(false, "Not proceeding. The peer has not been released to the pilot.")],
+  [proceedDialog, () => { clearProceedBinding(); setBusy(false, "Not proceeding. The peer has not been released to the pilot."); }],
   [$("partner-dialog"), () => { pendingPartnerUrl = null; setBusy(false, "Partner handoff declined. Nothing was sent."); }],
 ]) {
   dialog.addEventListener("cancel", (event) => {
@@ -657,16 +710,32 @@ consentDialog.addEventListener("click", (event) => {
 $("proceed-allow").addEventListener("click", () => {
   closeModal(proceedDialog);
   const result = state.lastResult;
-  if (result && recordProceedConsent(result.id, true)) {
-    clearStoredPeerLink(); // force the runtime through supplyPeer + its consent card
-    renderProceed(result);
-    updateTrace(5, "Reduced share released after approval");
-    setBusy(false, "Proceed consent recorded for this result. Ask the guide in chat to call the peer once.");
+  // Verify the capture taken when this dialog opened: same result, same
+  // share list. A chat check_peer or toggle in between refuses, plainly.
+  const share = result ? listsFor(result).share : [];
+  const check = verifyProceedBinding(result, share);
+  clearProceedBinding();
+  if (!check.ok || !recordProceedConsent(result.id, true)) {
+    resetProceed();
+    if (result) renderProceed(result);
+    motionStage("verdict", false);
+    const message = "Not proceeding — the check or share list changed while that dialog was open, " +
+      "so the approval no longer matches. Nothing was sent; review the current verdict and Proceed again if you still want to.";
+    setBusy(false, message);
+    announce(message);
+    return;
   }
+  clearStoredPeerLink(); // force the runtime through supplyPeer + its consent card
+  armCrossing(); // baseline stale consent/reply nodes; bind resultId+origin
+  renderProceed(result);
+  motionStage("approve", false); // Proceed done; contact consent still gates crossing
+  updateTrace(5, "Peer released after approval — reduced share ready, not sent yet");
+  setBusy(false, "Proceed consent recorded for this result. Ask the guide in chat to call the peer once.");
+  guidedGo(5);
 });
 $("proceed-decline").addEventListener("click", () => {
   closeModal(proceedDialog);
-  resetProceed();
+  resetProceed(); motionStage("verdict", false);
   if (state.lastResult) renderProceed(state.lastResult);
   setBusy(false, "Not proceeding. The peer has not been released to the pilot.");
 });
@@ -723,6 +792,8 @@ function renderUnreadable(result) {
   verdictBox.hidden = false;
   animateIn(verdictBox.querySelector(".verdict-hero"));
   scrollApprovalIntoView();
+  guidedOnResult(result);
+  updateNegotiationCard(result);
 }
 
 // --- Persona: judge is the property manager -----------------------------------------
@@ -759,7 +830,7 @@ function renderPersona(result) {
   const insistButton = button("Insist on exact income", "secondary", () => {
       markPressed(insistButton);
       outcome.textContent = "The manager insists on exact income at enquiry stage. Maya declines. " +
-        "Receipt stands: 0 exact values as asked sent, and the enquiry simply does not proceed. " +
+        "Receipt stands: 0 exact values as asked were sent, and the enquiry simply does not proceed. " +
         "A refusal is itself a result worth showing.";
     });
   acceptButton.setAttribute("aria-pressed", "false");
@@ -883,6 +954,349 @@ $("tour-3").addEventListener("click", () => {
   setBusy(false, "Paste an agent site URL, then press \u201cRehearse before sharing\u201d. Consent is asked before any contact.");
 });
 // Approval box is in-flow (see renderProceed): no fixed bar to hide.
+
+
+// --- Guided run modal (new-design lane 2) -------------------------------------
+// Live-site 6-step guided modal over the REAL controls/state machine: nodes
+// are relocated into the modal and returned on close, never cloned, so
+// checker/consent/relay/model-picker behaviour is identical inside and out.
+// Gates are unskippable: progress items are non-interactive, and forward
+// steps require the real gate (guidedStepAllowed in state.js) — a result for
+// Verdict, ALLOW/ALLOW-LESS for Approve, recorded proceed consent for Ask.
+// Proceed/Decline render ONLY on step 4; step 3's primary is "Review
+// approval". Contact consent stays the runtime's own card on step 5.
+//
+// Hero hooks expected from lane 1 (all optional; delegated, so timing-safe):
+//   #guided-start | [data-guided-start]        "Start guided run"
+//   #guided-real-site | [data-guided-real-site] "Check a real site"
+// Negotiation-card hooks updated here if present:
+//   [data-neg-verdict] text; [data-neg-pill="ALLOW|ALLOW-LESS|BLOCK"]
+//   (aria-current + .is-selected on the live verdict, role=status in markup);
+//   [data-neg-count="asked|reduced|withheld|exact"] numbers;
+//   [data-neg-withheld] withheld names; [data-neg-status] status line;
+//   [data-neg-flow] gets dataset.stage = guided step / trace stage.
+// Modal classes for lane 1 CSS: .guided-modal .guided-progress
+// .guided-step-panel .guided-actions .guided-summary-rows .guided-terminal.
+// Critical layout (overscroll/sticky/56px actions) is also set inline so the
+// modal works before/without lane-1 styles.
+const guidedPlaceholders = new Map();
+let guidedModal = null, guidedPanels = [], guidedActions = null, guidedProgress = null;
+let guidedDetailsOpen = false;
+
+function guidedMove(node, panel) {
+  if (!node || !panel || node.parentNode === panel) return;
+  if (!guidedPlaceholders.has(node)) {
+    const mark = document.createComment("guided-home");
+    node.parentNode?.insertBefore(mark, node);
+    guidedPlaceholders.set(node, mark);
+  }
+  panel.append(node);
+}
+function guidedRestoreAll() {
+  for (const [node, mark] of guidedPlaceholders) {
+    if (mark.parentNode) mark.parentNode.insertBefore(node, mark);
+    mark.remove();
+  }
+  guidedPlaceholders.clear();
+  const proceedBox = $("proceed-box");
+  if (proceedBox) proceedBox.style.display = "";
+}
+function updateNegotiationCard(result = state.lastResult) {
+  const counts = countsFor(result);
+  const verdict = result?.displayState || result?.verdict || "";
+  document.querySelectorAll("[data-neg-verdict]").forEach((n) => { n.textContent = verdict; });
+  document.querySelectorAll("[data-neg-pill]").forEach((n) => {
+    const live = n.dataset.negPill === verdict;
+    n.classList.toggle("is-selected", live);
+    if (live) n.setAttribute("aria-current", "true"); else n.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-neg-count]").forEach((n) => {
+    n.textContent = String(counts[n.dataset.negCount] ?? "");
+  });
+  document.querySelectorAll("[data-neg-withheld]").forEach((n) => {
+    const names = counts.withheldFields; // no-counter only (Maya: phone + exact location)
+    n.textContent = names.length
+      ? `Withheld — never sent: ${names.map(fieldLabel).join(" · ")}`
+      : "Withheld — never sent: nothing";
+  });
+  document.querySelectorAll("[data-neg-status]").forEach((n) => {
+    n.textContent = !result ? "No data sent yet · You approve every ask"
+      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped — nothing sent · no approval needed"
+      : state.binding?.proceedConsent ? "Approved — peer released to the pilot"
+      : "Counter-offer ready — not sent";
+  });
+  document.querySelectorAll("[data-neg-flow]").forEach((n) => { n.dataset.verdict = verdict; });
+  const card = $("negotiation-card");
+  if (card && result) {
+    card.dataset.verdict = verdict;
+    card.dataset.state = verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked" : "checked";
+  }
+  if (result) {
+    motionStage(verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked"
+      : state.binding?.proceedConsent ? "approve" : "verdict", motionApproved());
+  }
+}
+function guidedBuild() {
+  if (guidedModal) return guidedModal;
+  guidedModal = $("guided-modal") || el("dialog", "guided-modal");
+  guidedModal.id = "guided-modal";
+  guidedModal.setAttribute("aria-labelledby", "guided-heading");
+  Object.assign(guidedModal.style, { overscrollBehavior: "contain" });
+  const head = el("div", "guided-head");
+  const heading = el("h2", null, "Guided run"); heading.id = "guided-heading"; heading.tabIndex = -1;
+  head.append(heading, button("Close", "secondary guided-close", () => guidedClose()));
+  guidedProgress = el("ol", "guided-progress");
+  guidedProgress.setAttribute("aria-label", "Guided run progress");
+  GUIDED_STEPS.forEach((label, i) => {
+    const item = el("li", "guided-progress-step", `${i + 1} ${label}`);
+    item.dataset.step = String(i + 1);
+    guidedProgress.append(item);
+  });
+  guidedPanels = GUIDED_STEPS.map((label, i) => {
+    const panel = el("section", "guided-step-panel");
+    panel.dataset.step = String(i + 1);
+    panel.setAttribute("aria-label", label);
+    panel.style.overscrollBehavior = "contain";
+    return panel;
+  });
+  guidedActions = el("div", "guided-actions");
+  Object.assign(guidedActions.style, {
+    position: "sticky", bottom: "0", display: "flex", gap: "12px", flexWrap: "wrap",
+  });
+  guidedModal.replaceChildren(head, guidedProgress, ...guidedPanels, guidedActions);
+  if (!guidedModal.parentNode) document.body.append(guidedModal);
+  guidedModal.addEventListener("cancel", () => guidedRestoreAll());
+  guidedModal.addEventListener("close", () => {
+    guidedRestoreAll();
+    if (guidedStepLive) guidedStepLive.textContent = "";
+    setGuided({ open: false });
+    updateNegotiationCard();
+  });
+  // Decline (step 4 real control) ends the run honestly at Done.
+  guidedModal.addEventListener("click", (event) => {
+    if (event.target.closest?.(".decline-button")) {
+      setTimeout(() => {
+        if (state.guided.open && !state.binding?.proceedConsent) {
+          setGuided({ terminal: true, resultId: state.lastResult?.id ?? null });
+          guidedGo(6);
+        }
+      }, 0);
+    }
+  });
+  return guidedModal;
+}
+function guidedAction(label, className, onClick) {
+  const node = button(label, className, onClick);
+  node.style.minHeight = "56px";
+  node.style.touchAction = "manipulation";
+  return node;
+}
+function guidedRenderActions(step) {
+  const result = state.lastResult;
+  const terminal = result && (result.verdict === "BLOCK" || result.displayState === "UNREADABLE");
+  const actions = [];
+  if (step === 1) actions.push(guidedAction("Close", "secondary", () => guidedClose()));
+  if (step === 2) actions.push(
+    guidedAction("Review consent", null, () => { if (pendingConsent && !consentDialog.open) { motionStage("consent", false); openModal(consentDialog); } }),
+    guidedAction("Close", "secondary", () => guidedClose()));
+  if (step === 3 && terminal) actions.push(
+    guidedAction("Rehearse Maya’s synthetic enquiry instead", null, () => {
+      setGuided({ terminal: false, resultId: null }); pickSample("good-peer"); explicitCheck = true; void checkSample();
+    }),
+    guidedAction("Close", "secondary", () => guidedClose()));
+  if (step === 3 && !terminal) actions.push(
+    guidedAction("Review approval", null, () => guidedGo(4)),
+    guidedAction("Close", "secondary", () => guidedClose()));
+  if (step === 4) actions.push(
+    guidedAction("Back to verdict", "secondary", () => guidedGo(3)),
+    guidedAction("Close", "secondary", () => guidedClose()));
+  if (step === 5) actions.push(
+    guidedAction("Done", null, () => { setGuided({ terminal: true, resultId: state.lastResult?.id ?? null }); guidedGo(6); }),
+    guidedAction("Close", "secondary", () => guidedClose()));
+  if (step === 6) actions.push(
+    guidedAction("Restart guided run", null, () => guidedRestart()),
+    guidedAction("Close", "secondary", () => guidedClose()));
+  guidedActions.replaceChildren(...actions);
+}
+function guidedSummaryRows(result) {
+  const counts = countsFor(result);
+  const box = el("div", "guided-summary-rows");
+  const rows = [
+    [`${counts.reduced} reduced answer${counts.reduced === 1 ? "" : "s"} offered`, "Counter-offer ready — not sent"],
+    [`${counts.withheld} withheld`, "Withheld — never sent"],
+    [`${counts.exact} exact value${counts.exact === 1 ? "" : "s"} as asked`, "Nothing personal sent"],
+  ];
+  for (const [main, sub] of rows) {
+    const row = el("p", "guided-summary-row");
+    row.append(el("strong", null, main), el("span", null, ` · ${sub}`));
+    box.append(row);
+  }
+  const detailsButton = guidedAction("Review details", "secondary", () => {
+    guidedDetailsOpen = !guidedDetailsOpen;
+    guidedApplyDetails();
+    detailsButton.textContent = guidedDetailsOpen ? "Hide details" : "Review details";
+    detailsButton.setAttribute("aria-expanded", String(guidedDetailsOpen));
+  });
+  detailsButton.setAttribute("aria-expanded", "false");
+  box.append(detailsButton);
+  return box;
+}
+function guidedApplyDetails() {
+  // Phone verdict default: 3 summary rows; evidence expands on demand.
+  for (const node of verdictBox.querySelectorAll(".toggles, .persona, .findings, #offer-slip, #receipt, .verdict-jumps")) {
+    node.hidden = !guidedDetailsOpen;
+  }
+}
+function guidedOnResult(result) {
+  updateNegotiationCard(result);
+  enterVerdict();
+  if (!state.guided.open) return;
+  const terminal = result.verdict === "BLOCK" || result.displayState === "UNREADABLE";
+  setGuided({ terminal, resultId: result.id });
+  guidedDetailsOpen = false;
+  guidedGo(3); // gate passes: this result is the bound one
+}
+function guidedGo(step) {
+  if (!state.guided.open) return false;
+  if (guidedStepAllowed(step) === null) return false; // gate unskippable, no force bypass
+  guidedBuild();
+  setGuided({ step });
+  guidedPanels.forEach((panel, i) => { panel.hidden = i !== step - 1; });
+  guidedProgress.querySelectorAll(".guided-progress-step").forEach((item, i) => {
+    item.classList.toggle("is-current", i === step - 1);
+    item.classList.toggle("is-complete", i < step - 1);
+    if (i === step - 1) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  });
+  const panel = guidedPanels[step - 1];
+  const result = state.lastResult;
+  if (step === 1) {
+    panel.replaceChildren(el("h3", null, "Choose peer"),
+      el("p", "note", "No data sent yet · You approve every ask"));
+    guidedMove(picker, panel); guidedMove(urlInput, panel);
+    guidedMove($("peer-url-help"), panel); guidedMove(checkButton, panel);
+    guidedMove(checkStatus, panel);
+  }
+  if (step === 2) {
+    panel.replaceChildren(el("h3", null, "Consent"),
+      el("p", null, checkButton.disabled
+        ? "Checking the peer you allowed \u2014 nothing personal sent. The verdict appears here when the check lands."
+        : consentText.textContent || "PeerCheck asks consent before contacting a peer."));
+  }
+  if (step === 3) {
+    panel.replaceChildren(el("h3", null, "Verdict"));
+    if (result) panel.append(guidedSummaryRows(result));
+    guidedMove(verdictBox, panel);
+    const proceedBox = $("proceed-box");
+    if (proceedBox) proceedBox.style.display = "none"; // Proceed/Decline only step 4
+    if (result && (result.verdict === "BLOCK" || result.displayState === "UNREADABLE")) {
+      const term = el("div", "guided-terminal");
+      term.append(el("p", "approval-heading", "Stopped — nothing sent · no approval needed"),
+        el("p", null, "Nothing was sent and no peer was released."));
+      panel.append(term);
+    }
+    guidedApplyDetails();
+  }
+  if (step === 4) {
+    panel.replaceChildren(el("h3", null, "Approve"),
+      el("p", "note", "Counter-offer ready — not sent. Nothing is released until you Proceed."));
+    const proceedBox = $("proceed-box");
+    if (proceedBox) { proceedBox.style.display = ""; guidedMove(proceedBox, panel); }
+  }
+  if (step === 5) {
+    panel.replaceChildren(el("h3", null, "Ask peer"),
+      el("p", "note", "Ask in the chat. The runtime shows its own contact-consent card before calling the peer."));
+    guidedMove($("assistant"), panel);
+  }
+  if (step === 6) {
+    const counts = countsFor(result);
+    const peerReply = freshCrossingNode(".ns-peer-reply"); // stale replies do not count
+    panel.replaceChildren(el("h3", null, "Done"));
+    const summary = el("div", "guided-done-summary");
+    summary.append(
+      el("p", null, result ? `Verdict: ${result.displayState || result.verdict} — ${result.label}` : "No verdict."),
+      el("p", null, `${counts.reduced} reduced · ${counts.withheld} withheld · ${counts.exact} exact as asked`),
+      el("p", null, peerReply ? "Peer reply received — see the Ask step chat." : "No peer reply was received."),
+      el("p", "note", counts.exact === 0 ? "No exact values as asked were sent." : "See the receipt for exactly what was shared."));
+    panel.append(summary);
+  }
+  guidedRenderActions(step);
+  updateNegotiationCard(result);
+  motionStage(["choose", "consent", "verdict", "approve", "ask", "done"][step - 1],
+    step >= 5 ? motionApproved() : false);
+  guidedModal.scrollTop = 0; // keep head + progress visible on phone
+  // Announce + focus the step heading (screen readers + keyboard users
+  // land on the new step, not on a removed control).
+  const heading = $("guided-heading");
+  const stepText = `Guided run \u2014 step ${step} of 6: ${GUIDED_STEPS[step - 1]}`;
+  if (heading) heading.textContent = stepText;
+  if (guidedStepLive) guidedStepLive.textContent = stepText;
+  const panelHeading = panel.querySelector("h3");
+  if (panelHeading) { panelHeading.tabIndex = -1; panelHeading.focus({ preventScroll: true }); }
+  return true;
+}
+function guidedOpen(mode = "sample") {
+  guidedBuild();
+  setGuided({ open: true, step: 1, mode, terminal: false, resultId: null });
+  openModal(guidedModal);
+  guidedGo(1);
+  if (mode === "real-site") { urlInput.focus(); urlInput.select(); }
+  else picker.querySelector("input:checked")?.focus();
+}
+function guidedClose() {
+  guidedRestoreAll();
+  if (guidedStepLive) guidedStepLive.textContent = "";
+  setGuided({ open: false });
+  closeModal(guidedModal, true); // nodes already restored; no exit delay
+  updateNegotiationCard();
+}
+function guidedRestart() {
+  resetProceed();
+  setGuided({ terminal: false, resultId: null });
+  guidedGo(1);
+}
+// Hero CTAs (delegated: lane-1 markup may land before or after this module).
+document.addEventListener("click", (event) => {
+  if (event.target.closest?.("#guided-start, [data-guided-start]")) guidedOpen("sample");
+  else if (event.target.closest?.("#guided-real-site, [data-guided-real-site]")) guidedOpen("real-site");
+});
+// Consent gate drives step 2. Allowing it stays on step 2 (waiting):
+// the previous verdict must never be shown for the new check. The verdict
+// step opens only from guidedOnResult when the new result is bound.
+new MutationObserver(() => {
+  if (state.guided.open && consentDialog.open) guidedGo(2);
+}).observe(consentDialog, { attributes: true, attributeFilter: ["open"] });
+$("consent-allow").addEventListener("click", () => {
+  if (state.guided.open) guidedGo(2);
+});
+// Single settings entry: nav button opens runtime settings; its own
+// summary toggle is hidden in styles.css so there is one entry point.
+$("nav-ai-settings")?.addEventListener("click", () => {
+  const details = document.querySelector("#agent-app .ns-settings");
+  if (details) details.open = true;
+  $("assistant")?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
+  setTimeout(() => document.querySelector("#agent-app .ns-settings-body select, #agent-app .ns-settings-body input")?.focus(), 350);
+});
+// Contact consent approval / real peer reply are the only crossing gates,
+// and only as FRESH nodes bound to the proceed result id + checked origin.
+// Stale nodes from a prior turn were baselined in armCrossing().
+new MutationObserver(() => {
+  if (!crossingCapture) return;
+  const allowed = freshCrossingNode(".ns-consent-done", "Allowed");
+  const replied = freshCrossingNode(".ns-peer-reply");
+  if (!allowed && !replied) return;
+  if (!crossingAllowed({ capture: crossingCapture, binding: state.binding, result: state.lastResult, freshEvent: true })) return;
+  const kind = replied ? "peer-reply" : "contact-consent";
+  if (!crossingCapture.crossed || replied) {
+    document.dispatchEvent(new CustomEvent("peercheck:packet-crossing", {
+      detail: { resultId: crossingCapture.resultId, origin: crossingCapture.origin, kind },
+    }));
+  }
+  crossingCapture.crossed = true;
+  motionStage(replied ? "done" : "ask", true);
+}).observe($("agent-app"), { childList: true, subtree: true });
+updateNegotiationCard();
+
 
 // Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
 // No focus steal on load — focus moves only on explicit tour/check actions.
