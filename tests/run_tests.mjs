@@ -839,6 +839,9 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.includes("429 / rate limit (OpenRouter free models)") &&
     indexHtml.includes("Connect with OpenRouter does nothing"));
   const stylesCss = readText("styles.css");
+  ok("inspector window matches dark theme with white text",
+    stylesCss.includes(".ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff") &&
+    stylesCss.includes(".ns-modal-card pre{background:var(--input-bg);color:#fff"));
   ok("animated flow visualisation represents each function stage",
     indexHtml.includes("flow-viz") && indexHtml.includes("flow-packet") &&
     stylesCss.includes("@keyframes flow-travel") && stylesCss.includes("@keyframes trace-ping") &&

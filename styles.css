@@ -442,3 +442,17 @@ footer p strong{color:var(--ink)}
 .agent-details>p:not(.eyebrow){color:var(--muted)}.agent-details details{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}.agent-details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:850;color:var(--cyan)}.details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}.details-grid>div{border:1px solid var(--line);border-radius:var(--radius-sm);padding:16px;background:var(--panel-2)}.details-grid h3{font-size:1rem;margin-bottom:10px}.details-grid dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;margin:0}.details-grid dt{color:var(--muted);font-size:.82rem;font-weight:800}.details-grid dd{margin:0;overflow-wrap:anywhere}.agent-details details>.note{margin-top:16px}
 #receipt{border-color:var(--cyan);box-shadow:0 0 28px rgb(var(--cyan-rgb)/.1),inset 0 1px 0 rgb(255 255 255/.06)}
 @media (max-width:640px){.details-grid{grid-template-columns:1fr}.trace-head{display:grid}.trace-status{justify-self:start}}
+
+/* Agent inspector / consent windows: match the dark site theme, white text */
+.ns-modal{background:rgb(3 8 12/.72)}
+.ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff;border:1px solid var(--line-strong);box-shadow:0 12px 40px rgb(0 0 0/.55),0 0 24px rgb(var(--cyan-rgb)/.12)}
+.ns-modal-card h4{color:#fff}
+.ns-modal-card .ns-mrole{color:var(--muted)}
+.ns-modal-card h5{color:var(--cyan)}
+.ns-modal-card pre{background:var(--input-bg);color:#fff;border:1px solid var(--line)}
+.ns-mact{background:var(--panel-2);color:#fff;border-left-color:var(--cyan)}
+.ns-modal-close{color:#fff;background:var(--panel-2);border:1px solid var(--line-strong);border-radius:8px;width:36px;height:36px}
+.ns-modal-close:hover{border-color:var(--cyan);color:var(--cyan-bright)}
+.ns-consent{background:linear-gradient(180deg,var(--panel-2),var(--panel));border-color:var(--amber);color:#fff}
+.ns-consent-sub{color:var(--muted)}
+.ns-consent-req{color:#fff}
