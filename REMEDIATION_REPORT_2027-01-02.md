@@ -1,7 +1,7 @@
 # PeerCheck Remediation Report — 2027-01-02
 
 Implements `PROJECT_REMEDIATION_PLAN_2027-01-02.md` against `PROJECT_AUDIT_2027-01-02.md` (F-01..F-15).
-No deployment, publishing, or submission was performed (Milestone 6 gate respected).
+Deployment was performed later the same day with Jay's explicit authorization (Addendum 3); full official conformance PASS followed (Addendum 4). No Devpost submission has been made.
 
 ## Verification (this run)
 
@@ -9,7 +9,7 @@ No deployment, publishing, or submission was performed (Milestone 6 gate respect
 - `node run-vectors.mjs` — **59 passed, 0 failed**
 - `node --check` on changed modules — pass
 - `git diff --check` — pass (line-ending warnings only)
-- Headless Chrome smoke: **blocked in this sandbox** — `chrome.exe --version` produced no output and `--dump-dom` returned 0 bytes with a crashpad pipe error. Browser-level verification remains part of open F-11; do not treat the Node suite as browser evidence.
+- Browser verification: headless Chrome is non-functional in the sandbox (`--dump-dom` returned 0 bytes), so browser evidence comes from the in-app browser smoke tests (Addenda 2–3) and the official checker page check (Addendum 4). The Node suite alone is not treated as browser evidence.
 
 ## Cloudflare model use in this chat
 
@@ -34,9 +34,9 @@ The two models were also added as BYOK presets in `runtime/ui.js` (Cloudflare Wo
 | F-06 BYOK cookie | Fixed | Cookie mirroring removed from `runtime/byok.js`; legacy cookie cleared on load/save; `canUseByokCookie()` always false. Source-assertion test |
 | F-07 sample race | Fixed | Generation token + captured `sampleId` in `checkSample`; picker + URL input disabled while busy. Source-assertion test |
 | F-08 anti-framing | Fixed | `frame-ancestors 'none'` + `X-Frame-Options: DENY` in `_headers` (main + partner). Test asserts both. Deployed headers still to verify at release (F-09) |
-| F-09 full HTTPS conformance | **Open** | Needs authorized deploy of the exact revision + official checker run. Not claimed |
-| F-10 doc contradictions | Fixed (local) | README/SUBMISSION counts and status reconciled to 333/59 (2 Jan 2027); current worktree explicitly not claimed as deployed. Live revision (a83d60f lineage) remains behind worktree per GUI audit |
-| F-11 browser/E2E + CI | **Partial** | Manual in-app-browser smoke passed locally (see Addendum 2): page loads, Maya ALLOW-LESS, hostile + broken BLOCK, consent decline = 0 requests. Still open: no automated E2E harness, no CI. Headless Chrome/Edge remain non-functional in this sandbox; `dev-server.mjs` is the MIME-correct local server |
+| F-09 full HTTPS conformance | **Closed** | Deployed `a2d170f` via Wrangler; official checker full run PASS (exit 0) incl. page check, `--scripted-only`. See Addendum 4 |
+| F-10 doc contradictions | Fixed | README/SUBMISSION counts and status reconciled to 333/59 (2 Jan 2027). Superseded same day: `a2d170f` was deployed and verified live (Addendum 3), so the live site now matches the worktree revision |
+| F-11 browser/E2E + CI | **Partial** | Manual in-app-browser smoke passed locally and live (Addenda 2–3); official checker page check PASS (Addendum 4). Still open: no automated E2E harness, no CI |
 | F-12 stale counts | Fixed | 270 → 333 in README, SUBMISSION, AGENTS.md guidance |
 | F-13 Python server MIME | Fixed (docs) | README now labels `python3 -m http.server` rehearsal-only for `.mjs`; `dev-server.mjs` (Node, correct MIME) provided |
 | F-14 provenance | Fixed | `site.js` + README now say "based on pinned upstream (a5efcf5 lineage), with local patches in runtime/README.md", consistent with NOTICE |
@@ -44,16 +44,17 @@ The two models were also added as BYOK presets in `runtime/ui.js` (Cloudflare Wo
 
 ## Remaining before submission (unchanged gates)
 
-1. Authorize deploy of the exact intended revision to Cloudflare Pages.
-2. Verify deployed artifacts, MIME types, CSP/`frame-ancestors`, CORS, and redirect behavior at the HTTPS origin.
-3. Run the full official conformance check including the page check; record URL, commit, tool/browser versions.
-4. Browser/E2E harness (F-11) in an environment where Chrome works.
-5. Screenshots + Jay's under-2-minute demo video from the tested revision.
+1. ~~Authorize deploy of the exact intended revision to Cloudflare Pages.~~ Done: `a2d170f` deployed via Wrangler (Addendum 3).
+2. ~~Verify deployed artifacts, MIME types, CSP/`frame-ancestors`, CORS, and redirect behavior at the HTTPS origin.~~ Done (Addendum 3).
+3. ~~Run the full official conformance check including the page check; record URL, commit, tool/browser versions.~~ Done: PASS, exit 0, `--scripted-only` (Addendum 4; output in `conformance-run.txt`).
+4. Browser/E2E harness (F-11): manual browser verification done locally, live, and via the official page check; automated harness + CI still open.
+5. Screenshots + Jay's under-2-minute demo video from the tested revision. Still open (Jay-only).
+6. Devpost submission itself. Still open; nothing has been submitted.
 
 ## Notes
 
 - Pre-existing uncommitted worktree changes were preserved; probe files (`probe-debug.mjs`, `probe-f02.mjs`) were deleted.
-- Changes are left uncommitted pending Jay's review.
+- Remediation code committed as `a2d170f`; this report and `conformance-run.txt` committed separately at Jay's request.
 
 ## Addendum — continuation session (same day)
 
@@ -79,3 +80,30 @@ Notes on method: port 8000 on this machine is occupied by an unrelated local app
 7. Added after model review: confirm valid TLS at the origin and that error states (unreadable peer, declined consent) render as explained failures rather than blank pages.
 
 Deployment, publishing, and submission remain gated on Jay's explicit authorization. Nothing was deployed in this session.
+
+## Addendum 3 — deployment + conformance (authorized by Jay, same day)
+
+- Committed `a2d170f` and pushed to GitHub `main` (https://github.com/Ravn420/peercheck-agentic-web/commit/a2d170f). The Pages project is not Git-connected (`source: null`; all prior deployments are Direct Upload `ad_hoc`), so the push alone did not deploy.
+- Deployed the exact `a2d170f` tree with `wrangler pages deploy` (logged-in Wrangler OAuth session): 21 files uploaded, 57 already present. Deployment: https://b5b47358.peercheck-agentic-web.pages.dev
+- Live verification at https://peercheck-agentic-web.pages.dev/:
+  - HTTP 200; CSP now includes `frame-ancestors 'none'`; `X-Frame-Options: DENY`; `Access-Control-Allow-Origin: *`.
+  - `agent-manifest.json`, `links.json`, `peercheck.network.json` → 200 `application/json`; `runtime/engine.js` → 200 `application/javascript`.
+  - `app.js` contains the new `sampleCheckToken` remediation marker.
+  - In-app browser smoke on the live URL: page loads, Maya ALLOW-LESS with agent-activity trace and runtime panel present.
+- Official conformance checker (`cognizant-ai-labs/agentic-web` `conformance/check_site.mjs`, files-only run without a browser on PATH): **all Stage 1 file criteria PASS** (M1–M5, L1, N1–N8, N11, N12, F1, R1 — manifest CORS/networks/router/peer_policy, links public JSON, networks parse/data-only/agents/front/model/references, no secrets, reference runtime loads both networks).
+- **Remaining gap at that time:** the checker's page check did not run. A sandboxed run found no Chrome on PATH; the full-access re-run with an explicit Playwright Chromium path was denied by the automated permission reviewer (unverified third-party code execution). *(Superseded by Addendum 4: Jay authorized the rerun and the full check PASSed.)*
+- F-11 remains partial: manual browser smoke passes locally and live; no automated E2E harness or CI yet.
+
+## Addendum 4 — F-09 closed: full official conformance PASS (same day)
+
+Jay explicitly authorized closing the remaining gap using the Cloudflare models in this chat. `@cf/openai/gpt-oss-20b` drafted the run plan and `@cf/meta/llama-3.3-70b-instruct-fp8-fast` reviewed risks/evidence (both advisory only; the exact CLI was verified against `conformance/check_site.mjs` source, whose generic `--url`/`CHROME_EXECUTABLE_PATH` suggestions from the first draft do not match this checker).
+
+Command run (2027-01-02, local machine):
+
+```
+node ../agentic-web-official/conformance/check_site.mjs https://peercheck-agentic-web.pages.dev/ --chrome C:\Users\Zeref\AppData\Local\ms-playwright\chromium-1248\chrome-win64\chrome.exe --scripted-only
+```
+
+Result: **PASS, exit code 0** — "The files and the page meet the Stage 1 criteria." Full output saved in `conformance-run.txt`. Highlights: S1/S2, M1–M5, L1, N1–N8, N11, N12, F1, R1 all PASS; page check drove the deployed page through both scripted turns, grounded calls to `website_check_peer`, `website_get_peercheck_state`, and `website_explain_verdict` succeeded (P3), partner-contact consent gate passed (P5), and the visitor key went only to the model router (P6). Caveats recorded honestly: `--scripted-only` means the real-model request (P2) was skipped by design (INFO, not a failure), and the checker notes the default router is the scripted mock with BYOK via Otari. Browser: Playwright Chromium 1248 (`chrome-win64`); Chrome printed sandbox permission noise on stderr but the page check completed.
+
+F-09 is therefore **closed** for the deployed `a2d170f` revision. F-11 remains partial only in its automation half (no E2E harness/CI); manual browser verification now exists both locally and against the live HTTPS site, plus this official page check.
