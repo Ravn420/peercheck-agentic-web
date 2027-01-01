@@ -1121,3 +1121,46 @@ body.demo-active .demo-screen{flex:1 1 auto;min-height:0;display:flex;
 .demo-screen #assistant{display:block;position:static;width:auto;max-height:none;
   overflow:visible;margin:0}
 .demo-screen #assistant > .modal-close{display:none}
+
+/* ===== Live screen (#live, Jay 2027-01-02: "the demo has its own screen
+   so live mode also needs its own screen") — mirrors .demo-screen. ===== */
+.live-screen{margin:0;width:min(100%,var(--max));margin-inline:auto;
+  padding-inline:clamp(16px,4vw,32px);color:#fff}
+.live-screen[hidden]{display:none!important}
+body.live-active{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body.live-active .site-nav{flex:0 0 auto}
+body.live-active main,body.live-active footer{display:none}
+body.live-active .live-screen{flex:1 1 auto;min-height:0;display:flex;
+  padding-block:clamp(12px,2.5vh,24px)}
+.live-screen h2,.live-screen h3{color:#fff}
+.live-screen .guided-head h2{font-size:clamp(1.15rem,2.4vw,1.6rem)}
+.live-screen .guided-scroll{scrollbar-gutter:stable}
+.live-screen .guided-step-panel{margin:0}
+.live-screen .guided-step-panel>*{min-width:0;max-width:100%}
+.live-screen #assistant{margin:0}
+.live-screen input[type="url"]{min-height:56px;width:100%}
+.live-screen .proceed-bar button,.live-screen .maya-alt,
+.live-screen .guided-terminal button{min-height:56px}
+.live-screen table{max-width:100%}
+.live-screen .mono{overflow-wrap:anywhere}
+.live-screen #agent-app{min-width:0}
+@media (max-width:639px){
+  body.live-active .nav-settings{display:none}
+  body.live-active .live-screen{padding:0}
+  .live-screen .guided-head h2{font-size:1.02rem}
+  .live-screen .proceed-bar{grid-template-columns:1fr}
+}
+@media print{.live-screen{display:none!important}}
+.live-screen #assistant{display:block;position:static;width:auto;max-height:none;
+  overflow:visible;margin:0}
+.live-screen #assistant > .modal-close{display:none}
+body.live-active .site-nav nav a:first-child{color:#D7E6F2}
+body.live-active .site-nav nav a:first-child::after{display:none}
+body.live-active .site-nav nav a[aria-current="page"]{color:#fff}
+body.live-active .site-nav nav a[aria-current="page"]::after{content:"";position:absolute;left:20px;right:20px;bottom:6px;height:2px;border-radius:2px;background:var(--cyan)}
+@media (max-width:639px){
+  .site-nav nav{gap:0}
+  .site-nav nav a{padding-inline:6px;font-size:.92rem}
+  body.live-active .site-nav nav a[aria-current="page"]::after{left:6px;right:6px}
+}
+@media (max-width:639px){.site-nav nav{flex:1 1 100%;min-width:0}}

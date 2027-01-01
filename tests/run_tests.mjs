@@ -1543,7 +1543,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     /<p id="guided-step-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"><\/p>/.test(indexHtml));
   ok("integration: guided-step-live wired in app (writes step text, clears on close)",
     appJs.includes('$("guided-step-live")') &&
-    appJs.includes("guidedStepLive.textContent = stepText") &&
+    appJs.includes("announcer.textContent = stepText") &&
     appJs.includes('guidedStepLive.textContent = ""') &&
     appJs.includes("GUIDED_STEPS[step - 1]"));
   ok("audit C: URL label associated with input",
@@ -1660,13 +1660,13 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.includes('href="#how">How it works</a>') &&
     indexHtml.includes('href="#verdict">Receipts</a>') &&
     indexHtml.includes('id="how"') && indexHtml.includes('id="verdict"'));
-  ok("demo screen: hero CTAs target #demo (start + check a real site)",
+  ok("hero CTAs: start -> #demo, check a real site -> #live",
     indexHtml.includes('id="hero-guided-run"') && indexHtml.includes("data-guided-start") &&
-    /class="hero-ghost" href="#demo"[^>]*data-guided-real-site/.test(indexHtml));
+    /class="hero-ghost" href="#live"[^>]*data-guided-real-site/.test(indexHtml));
   ok("demo screen: no guided modal/dialog anywhere (gate dialogs remain)",
     !appJs.includes("guidedModal") && !appJs.includes("guided-modal") &&
     !stylesCss.includes(".guided-modal") && !indexHtml.includes("guided-modal") &&
-    appJs.includes('el("section", "demo-screen")') &&
+    appJs.includes('el("section", live ? "live-screen" : "demo-screen")') &&
     appJs.includes("openModal(proceedDialog)") &&
     appJs.includes("openModal(consentDialog)"));
   ok("demo screen: hash router opens #demo, home routes exit, anchors stay",
@@ -1674,12 +1674,12 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes("function routeFromHash()") &&
     appJs.includes('window.addEventListener("hashchange", routeFromHash)') &&
     appJs.includes('const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse"])') &&
-    appJs.includes("if (!state.guided.open) guidedShow(\"sample\")") &&
+    appJs.includes('guidedShow("sample")') && appJs.includes('guidedShow("real-site")') &&
     appJs.includes("guidedClose({ route: location.hash, pushRoute: false })"));
   ok("demo screen: deep link #demo loads onto demo (router runs on load)",
     /routeFromHash\(\);\r?\nvoid checkSample\(\);/.test(appJs));
   ok("demo screen: guidedOpen pushes #demo so browser Back/Forward work",
-    appJs.includes("if (location.hash !== DEMO_HASH) location.hash = DEMO_HASH") &&
+    appJs.includes("if (location.hash !== hash) location.hash = hash") &&
     appJs.includes("guidedReturnFocus = document.activeElement"));
   ok("demo screen: Back to home + Esc exit, Esc yields to open gate dialog",
     appJs.includes('button("\\u2190 Back to home", "secondary guided-back", () => guidedClose())') &&
@@ -1693,7 +1693,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes("window.scrollTo(0, guidedHomeScrollY)") &&
     appJs.includes('document.getElementById(route.slice(1))'));
   ok("demo screen: open hides home, marks Demo nav current, retitles",
-    appJs.includes('document.body.classList.add("demo-active")') &&
+    appJs.includes('document.body.classList.toggle("demo-active", key === "demo")') &&
     appJs.includes("guidedScreen.hidden = false") &&
     appJs.includes('$("nav-demo")?.setAttribute("aria-current", "page")') &&
     stylesCss.includes("body.demo-active main,body.demo-active footer{display:none}") &&
@@ -1706,7 +1706,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.includes("Opens the demo screen"));
   ok("demo screen: 6 steps with progress on the screen, Choose first",
     appJs.includes("GUIDED_STEPS.forEach") &&
-    appJs.includes('guidedProgress.setAttribute("aria-label", "Guided run progress")') &&
+    appJs.includes('"Live mode progress" : "Guided run progress"') &&
     appJs.includes("guidedGo(1); // always Choose first") &&
     readText("state.js").includes('["Choose peer", "Consent", "Verdict", "Approve", "Ask peer", "Done"]'));
   ok("demo screen: real controls relocated, never cloned",
@@ -1732,7 +1732,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     stylesCss.includes("body.demo-active .demo-screen{padding:0}") &&
     appJs.includes('node.style.minHeight = "56px"'));
   ok("demo screen: AI settings from demo exits home first (panel reachable)",
-    appJs.includes('if (state.guided.open && !$("assistant")?.closest("#demo-screen")) guidedClose();'));
+    appJs.includes('closest("#demo-screen, #live-screen")) guidedClose();'));
 
   ok("demo screen: utility modals preserved, assistant inline on Ask step",
     /<dialog[^>]+id="assistant"/.test(indexHtml) &&
@@ -1743,6 +1743,38 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("demo screen: AI settings opens assistant modal on home",
     appJs.includes('if (assistant?.tagName === "DIALOG"') &&
     appJs.includes("openModal(assistant)"));
+}
+
+
+// --- Live own screen (hash route #live) -----------------------------------
+{
+  const stylesCss = readText("styles.css");
+  ok("live screen: static #live-screen shell hidden, nav Live -> #live",
+    /<section id="live-screen" class="live-screen" hidden aria-labelledby="live-heading">/.test(indexHtml) &&
+    indexHtml.includes('href="#live" id="nav-live" data-live-nav>Live</a>'));
+  ok("live screen: router #live real-site, switching restores controls first",
+    appJs.includes('const LIVE_HASH = "#live"') &&
+    appJs.includes("if (switching) guidedRestoreAll()") &&
+    appJs.includes('document.body.classList.toggle("live-active", key === "live")'));
+  ok("live screen: Choose is real URL only, demo is synthetic only",
+    appJs.includes('el("h3", null, "Check a real site")') &&
+    appJs.includes('if (!isLive()) typed = ""; // demo screen is the synthetic run only') &&
+    appJs.includes("Paste an agent site URL first"));
+  ok("live screen: Ask PeerCheck + assistant relocated, never cloned",
+    appJs.includes('el("h3", null, "Ask PeerCheck")') &&
+    appJs.includes('guidedMove($("assistant"), panel)') && !appJs.includes("cloneNode"));
+  ok("live screen: BLOCK terminal + check another, consent/proceed gates kept",
+    appJs.includes('guidedAction("Check another real site"') &&
+    appJs.includes('"Stopped \u2014 nothing sent \u00b7 no approval needed"') &&
+    appJs.includes("async function guidedConfirmConsent()"));
+  ok("live screen: phone full-bleed, home hidden, assistant inline",
+    stylesCss.includes("body.live-active main,body.live-active footer{display:none}") &&
+    stylesCss.includes("body.live-active .live-screen{padding:0}") &&
+    stylesCss.includes(".live-screen #assistant{display:block") &&
+    stylesCss.includes(".live-screen[hidden]{display:none!important}"));
+  ok("live screen: exit removes live-active + nav current",
+    appJs.includes('document.body.classList.remove("live-active")') &&
+    appJs.includes('$("nav-live")?.removeAttribute("aria-current")'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

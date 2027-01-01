@@ -674,7 +674,7 @@ const markTourStep = (step) => {
 checkButton.addEventListener("click", () => {
   explicitCheck = true;
   resetProceed();
-  const typed = urlInput.value.trim();
+  const typed = state.guided.open && state.guided.mode !== "real-site" ? "" : urlInput.value.trim();
   state.typedUrl = typed;
   // Guided run: this button only advances Choose -> Consent. The check
   // itself runs solely from the explicit confirm on visible step 2, for
@@ -1025,6 +1025,14 @@ let guidedScreen = null, guidedPanels = [], guidedActions = null, guidedProgress
 let guidedScroll = null, guidedReturnFocus = null, guidedHomeScrollY = 0;
 let guidedDetailsOpen = false;
 const DEMO_HASH = "#demo";
+const LIVE_HASH = "#live";
+// Two dedicated screens, one gated machine: #demo = synthetic guided run,
+// #live = real-site check + Ask PeerCheck + peer call. Controls relocate
+// into whichever screen is active and return home on exit, never cloned.
+const guidedScreens = {};
+let guidedScreenKey = "demo";
+const screenKeyForMode = (mode) => mode === "real-site" ? "live" : "demo";
+const isLive = () => guidedScreenKey === "live";
 // Hashes that mean "home": leaving the demo for one of these restores the
 // controls and scrolls to that home section. In-demo anchors (verdict jump
 // links #persona/#offer-slip/#partner-send/#receipt, #assistant) are NOT
@@ -1154,14 +1162,21 @@ function updateNegotiationCard(result = state.lastResult) {
       : state.binding?.proceedConsent ? "approve" : "verdict", motionApproved());
   }
 }
-function guidedBuild() {
-  if (guidedScreen) return guidedScreen;
-  // Static shell in index.html (#demo-screen, hidden until routed to);
-  // fall back to building one so the screen works even without it.
-  guidedScreen = $("demo-screen") || el("section", "demo-screen");
-  guidedScreen.id = "demo-screen";
-  guidedScreen.classList.add("demo-screen");
-  guidedScreen.setAttribute("aria-labelledby", "guided-heading");
+function guidedBuild(key = guidedScreenKey) {
+  guidedScreenKey = key;
+  const cached = guidedScreens[key];
+  if (cached) {
+    ({ screen: guidedScreen, panels: guidedPanels, actions: guidedActions,
+       progress: guidedProgress, scroll: guidedScroll } = cached);
+    return guidedScreen;
+  }
+  const live = key === "live";
+  // Static shell in index.html (#demo-screen / #live-screen, hidden until
+  // routed to); fall back to building one so the screen works without it.
+  guidedScreen = $(live ? "live-screen" : "demo-screen") || el("section", live ? "live-screen" : "demo-screen");
+  guidedScreen.id = live ? "live-screen" : "demo-screen";
+  guidedScreen.classList.add(live ? "live-screen" : "demo-screen");
+  guidedScreen.setAttribute("aria-labelledby", live ? "live-heading" : "guided-heading");
   // Layout that can never obscure content: flex column shell — header
   // (Back to home + step heading) and progress in flow at the top, one
   // padded scroll region for the step panel, actions in flow at the
@@ -1184,11 +1199,11 @@ function guidedBuild() {
   Object.assign(backButton.style, {
     flex: "0 0 auto", minHeight: "48px", touchAction: "manipulation",
   });
-  const heading = el("h2", null, "Guided run"); heading.id = "guided-heading"; heading.tabIndex = -1;
+  const heading = el("h2", null, live ? "Live mode" : "Guided run"); heading.id = live ? "live-heading" : "guided-heading"; heading.tabIndex = -1;
   Object.assign(heading.style, { flex: "1 1 auto", minWidth: "0", margin: "0" });
   head.append(backButton, heading);
   guidedProgress = el("ol", "guided-progress");
-  guidedProgress.setAttribute("aria-label", "Guided run progress");
+  guidedProgress.setAttribute("aria-label", live ? "Live mode progress" : "Guided run progress");
   guidedProgress.style.flex = "0 0 auto";
   GUIDED_STEPS.forEach((label, i) => {
     const item = el("li", "guided-progress-step", `${i + 1} ${label}`);
@@ -1221,7 +1236,8 @@ function guidedBuild() {
   // Keep the sr-only step announcer inside the screen (it lives in the
   // static shell; a live region in hidden home would never announce).
   guidedScreen.replaceChildren(shell);
-  if (guidedStepLive) guidedScreen.append(guidedStepLive);
+  const announcer = $(live ? "live-step-live" : "guided-step-live") || guidedStepLive;
+  if (announcer) guidedScreen.append(announcer);
   if (!guidedScreen.parentNode) {
     const main = document.querySelector("main");
     if (main) main.before(guidedScreen); else document.body.append(guidedScreen);
@@ -1237,6 +1253,8 @@ function guidedBuild() {
       }, 0);
     }
   });
+  guidedScreens[key] = { screen: guidedScreen, panels: guidedPanels,
+    actions: guidedActions, progress: guidedProgress, scroll: guidedScroll };
   return guidedScreen;
 }
 function guidedAction(label, className, onClick) {
@@ -1251,7 +1269,14 @@ function guidedAction(label, className, onClick) {
 // That holds for synthetic samples, real sites, previously-allowed origins
 // and redirect re-consent — no covering dialog, no skipped step.
 function guidedRequestCheck(typed = urlInput.value.trim()) {
+  if (!isLive()) typed = ""; // demo screen is the synthetic run only
   state.typedUrl = typed;
+  if (!typed && isLive()) {
+    checkStatus.textContent = "Paste an agent site URL first — nothing was contacted.";
+    announce("Paste an agent site URL first. Nothing was contacted.");
+    guidedGo(1); urlInput.focus();
+    return false;
+  }
   if (!typed) {
     setGuided({
       pendingCheck: { kind: "sample", sample: state.pickedSample },
@@ -1374,7 +1399,9 @@ function guidedRenderActions(step) {
     back.disabled = checking;
     actions.push(back);
   }
-  if (step === 3 && terminal) actions.push(
+  if (step === 3 && terminal && isLive()) actions.push(
+    guidedAction("Check another real site", null, () => guidedRestart()));
+  if (step === 3 && terminal && !isLive()) actions.push(
     guidedAction("Rehearse Maya’s synthetic enquiry instead", null,
       () => requestSampleCheck("good-peer")));
   if (step === 3 && !terminal) actions.push(
@@ -1384,7 +1411,7 @@ function guidedRenderActions(step) {
   if (step === 5) actions.push(
     guidedAction("Done", null, () => { setGuided({ terminal: true, resultId: state.lastResult?.id ?? null }); guidedGo(6); }));
   if (step === 6) actions.push(
-    guidedAction("Restart guided run", null, () => guidedRestart()));
+    guidedAction(isLive() ? "Check another real site" : "Restart guided run", null, () => guidedRestart()));
   guidedActions.replaceChildren(...actions);
 }
 function guidedSummaryRows(result) {
@@ -1452,13 +1479,22 @@ function guidedGo(step) {
   if (currentPill) guidedProgress.scrollLeft = Math.max(0, currentPill.offsetLeft - 16);
   const panel = guidedPanels[step - 1];
   const result = state.lastResult;
-  if (step === 1) {
+  if (step === 1 && isLive()) {
+    panel.replaceChildren(el("h3", null, "Check a real site"),
+      el("p", "note", "Live mode — a real peer site, checked for real. No data sent yet · "
+        + "You approve every ask · Next step is Consent — nothing is contacted until you confirm there."));
+    guidedMove(urlInput, panel);
+    urlInput.setAttribute("aria-label", "Agent site URL to check live");
+    guidedMove($("peer-url-help"), panel); guidedMove(checkButton, panel);
+    checkButton.style.display = "none";
+    guidedMove(checkStatus, panel);
+  }
+  if (step === 1 && !isLive()) {
     panel.replaceChildren(el("h3", null, "Choose peer"),
       el("p", "note", "No data sent yet · You approve every ask · "
         + "Next step is Consent — nothing is checked until you confirm there."));
-    guidedMove(picker, panel); guidedMove(urlInput, panel);
-    urlInput.setAttribute("aria-label", "Agent site URL to rehearse");
-    guidedMove($("peer-url-help"), panel); guidedMove(checkButton, panel);
+    guidedMove(picker, panel);
+    guidedMove(checkButton, panel);
     checkButton.style.display = "none"; // action bar "Continue to consent" is the one primary
     guidedMove(checkStatus, panel);
   }
@@ -1530,7 +1566,7 @@ function guidedGo(step) {
     if (proceedBox) { proceedBox.style.display = ""; guidedMove(proceedBox, panel); }
   }
   if (step === 5) {
-    panel.replaceChildren(el("h3", null, "Ask peer"),
+    panel.replaceChildren(el("h3", null, "Ask PeerCheck"),
       el("p", "note", "Ask in the chat. The runtime shows its own contact-consent card before calling the peer."));
     guidedMove($("assistant"), panel);
   }
@@ -1553,28 +1589,36 @@ function guidedGo(step) {
   if (guidedScroll) guidedScroll.scrollTop = 0; // head/progress/actions stay in flow
   // Announce + focus the step heading (screen readers + keyboard users
   // land on the new step, not on a removed control).
-  const heading = $("guided-heading");
-  const stepText = `Guided run \u2014 step ${step} of 6: ${GUIDED_STEPS[step - 1]}`;
+  const heading = $(isLive() ? "live-heading" : "guided-heading");
+  const stepText = `${isLive() ? "Live mode" : "Guided run"} \u2014 step ${step} of 6: ${GUIDED_STEPS[step - 1]}`;
   if (heading) heading.textContent = stepText;
-  if (guidedStepLive) guidedStepLive.textContent = stepText;
+  const announcer = $(isLive() ? "live-step-live" : "guided-step-live"); if (announcer) announcer.textContent = stepText;
   const panelHeading = panel.querySelector("h3");
   if (panelHeading) { panelHeading.tabIndex = -1; panelHeading.focus({ preventScroll: true }); }
   return true;
 }
 /** Show the demo screen (route already #demo, or about to be). */
 function guidedShow(mode = "sample") {
-  guidedBuild();
-  if (!state.guided.open) {
-    guidedHomeScrollY = window.scrollY;
+  const key = screenKeyForMode(mode);
+  const switching = state.guided.open && guidedScreenKey !== key;
+  if (switching) guidedRestoreAll(); // controls home before the other screen
+  guidedBuild(key);
+  if (!state.guided.open || switching) {
+    if (!state.guided.open) guidedHomeScrollY = window.scrollY;
     setGuided({
       open: true, step: 1, mode, terminal: false, resultId: null,
       pendingCheck: null, awaitingResult: false, consentError: null,
     });
   }
+  for (const [k, s] of Object.entries(guidedScreens)) s.screen.hidden = k !== key;
   guidedScreen.hidden = false;
-  document.body.classList.add("demo-active");
-  document.title = "Demo \u2014 PeerCheck guided run";
-  $("nav-demo")?.setAttribute("aria-current", "page");
+  document.body.classList.toggle("demo-active", key === "demo");
+  document.body.classList.toggle("live-active", key === "live");
+  document.title = key === "live" ? "Live \u2014 PeerCheck real-site check" : "Demo \u2014 PeerCheck guided run";
+  $("nav-demo")?.toggleAttribute("aria-current", key === "demo");
+  if (key === "demo") $("nav-demo")?.setAttribute("aria-current", "page");
+  $("nav-live")?.toggleAttribute("aria-current", key === "live");
+  if (key === "live") $("nav-live")?.setAttribute("aria-current", "page");
   checkStatus.textContent = ""; // no stale home-check message on Choose
   guidedGo(1); // always Choose first \u2014 Consent is step 2, never skipped
   if (mode === "real-site") { urlInput.focus(); urlInput.select(); }
@@ -1589,7 +1633,8 @@ function guidedShow(mode = "sample") {
 function guidedOpen(mode = "sample") {
   guidedReturnFocus = document.activeElement;
   guidedShow(mode);
-  if (location.hash !== DEMO_HASH) location.hash = DEMO_HASH;
+  const hash = screenKeyForMode(mode) === "live" ? LIVE_HASH : DEMO_HASH;
+  if (location.hash !== hash) location.hash = hash;
 }
 /**
  * Leave the demo screen: every relocated control returns home first
@@ -1599,14 +1644,18 @@ function guidedOpen(mode = "sample") {
  * hash unless the router is already handling that navigation.
  */
 function guidedClose({ route = "", pushRoute = true } = {}) {
-  if (!state.guided.open && !document.body.classList.contains("demo-active")) return;
+  if (!state.guided.open && !document.body.classList.contains("demo-active") && !document.body.classList.contains("live-active")) return;
   guidedRestoreAll();
   if (guidedStepLive) guidedStepLive.textContent = "";
+  const liveAnnouncer = $("live-step-live"); if (liveAnnouncer) liveAnnouncer.textContent = "";
   setGuided({ open: false, pendingCheck: null, awaitingResult: false, consentError: null });
+  for (const s of Object.values(guidedScreens)) s.screen.hidden = true;
   if (guidedScreen) guidedScreen.hidden = true;
   document.body.classList.remove("demo-active");
+  document.body.classList.remove("live-active");
   document.title = HOME_TITLE;
   $("nav-demo")?.removeAttribute("aria-current");
+  $("nav-live")?.removeAttribute("aria-current");
   updateNegotiationCard();
   if (pushRoute && location.hash !== route) location.hash = route;
   const target = route && route !== "#" && route !== "#top"
@@ -1640,7 +1689,11 @@ function guidedRestart() {
  */
 function routeFromHash() {
   if (location.hash === DEMO_HASH) {
-    if (!state.guided.open) guidedShow("sample");
+    if (!state.guided.open || guidedScreenKey !== "demo") guidedShow("sample");
+    return;
+  }
+  if (location.hash === LIVE_HASH) {
+    if (!state.guided.open || guidedScreenKey !== "live") guidedShow("real-site");
     return;
   }
   if (!state.guided.open) return;
@@ -1667,8 +1720,8 @@ document.addEventListener("click", (event) => {
   else if (event.target.closest?.("#guided-real-site, [data-guided-real-site]")) {
     event.preventDefault();
     guidedOpen("real-site");
-  } else if (event.target.closest?.("[data-demo-nav]")) {
-    guidedReturnFocus = event.target.closest("[data-demo-nav]");
+  } else if (event.target.closest?.("[data-demo-nav], [data-live-nav]")) {
+    guidedReturnFocus = event.target.closest("[data-demo-nav], [data-live-nav]");
   }
 });
 // Consent gate drives step 2. Guided consent is confirmed on visible
@@ -1690,7 +1743,7 @@ new MutationObserver(() => {
   motionStage("consent", false);
   guidedGo(2);
   // Modal close restores focus to its opener; guided heading wins after it.
-  window.setTimeout(() => $("guided-heading")?.focus({ preventScroll: true }), 0);
+  window.setTimeout(() => $(isLive() ? "live-heading" : "guided-heading")?.focus({ preventScroll: true }), 0);
 }).observe(consentDialog, { attributes: true, attributeFilter: ["open"] });
 $("consent-allow").addEventListener("click", () => {
   if (state.guided.open) guidedGo(2);
@@ -1701,11 +1754,11 @@ $("nav-ai-settings")?.addEventListener("click", () => {
   // Settings live in the assistant (utility modal on home, Ask step 5 in
   // the demo). From any other demo step, leave the demo first so the
   // panel is reachable; controls/state restore as Back to home does.
-  if (state.guided.open && !$("assistant")?.closest("#demo-screen")) guidedClose();
+  if (state.guided.open && !$("assistant")?.closest("#demo-screen, #live-screen")) guidedClose();
   const details = document.querySelector("#agent-app .ns-settings");
   if (details) details.open = true;
   const assistant = $("assistant");
-  if (assistant?.tagName === "DIALOG" && !assistant.closest("#demo-screen")) openModal(assistant);
+  if (assistant?.tagName === "DIALOG" && !assistant.closest("#demo-screen, #live-screen")) openModal(assistant);
   else assistant?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
   setTimeout(() => document.querySelector("#agent-app .ns-settings-body select, #agent-app .ns-settings-body input")?.focus(), 350);
 });
