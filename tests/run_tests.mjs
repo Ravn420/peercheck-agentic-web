@@ -1026,5 +1026,80 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appText.includes("sampleCheckToken") && appText.includes("const sampleId = state.pickedSample") &&
     appText.includes("for (const radio of sampleRadios.values()) radio.disabled = busy"));
 }
+// --- OpenRouter model picker ---------------------------------------------
+{
+  const picker = await import("../runtime/model-picker.js");
+  const fixture = { data: [
+    { id: "openai/gpt-5.5", name: "OpenAI: GPT-5.5", pricing: { prompt: "0.000005", completion: "0.00003" } },
+    { id: "google/gemma-4-31b-it:free", name: "Google: Gemma 4 31B (free)", pricing: { prompt: "0", completion: "0" } },
+    { id: "acme/zero-priced", name: "Acme: Zero Priced", pricing: { prompt: "0", completion: "0" } },
+    { id: "acme/half-free", name: "Acme: Half Free", pricing: { prompt: "0", completion: "0.000001" } },
+    { id: "openrouter/free", name: "Free Models Router", pricing: { prompt: "0", completion: "0" } },
+    { id: "openai/gpt-5.5", name: "Duplicate entry", pricing: { prompt: "1", completion: "1" } },
+    { id: "", name: "No id" },
+    { name: "Missing id" },
+    { id: "acme/no-pricing", name: "Acme: No Pricing" },
+  ]};
+  const models = picker.parseOpenRouterModels(fixture);
+  ok("model picker parses, dedupes and drops id-less entries",
+    models.length === 6 && models.filter((m) => m.id === "openai/gpt-5.5").length === 1);
+  ok("model picker marks free by :free, router id and zero pricing only",
+    models.filter((m) => m.free).map((m) => m.id).sort().join(",")
+      === "acme/zero-priced,google/gemma-4-31b-it:free,openrouter/free");
+  ok("model picker sorts free first, then by name",
+    models.slice(0, 3).every((m) => m.free)
+    && models[3].id === "acme/half-free"
+    && models.at(-1).id === "openai/gpt-5.5");
+  ok("model picker search matches name and id, blank shows all",
+    picker.filterOpenRouterModels(models, "gemma").length === 1
+    && picker.filterOpenRouterModels(models, "ACME/").length === 3
+    && picker.filterOpenRouterModels(models, "  ").length === models.length
+    && picker.filterOpenRouterModels(models, "nope").length === 0);
+  ok("model picker only for OpenRouter router URLs",
+    picker.isOpenRouterRouter("https://openrouter.ai/api/v1")
+    && !picker.isOpenRouterRouter("https://api.groq.com/openai/v1")
+    && !picker.isOpenRouterRouter("https://openrouter.ai.evil.example/api/v1")
+    && !picker.isOpenRouterRouter(""));
+  // Loader: public endpoint, no key header, cached; failure is not cached.
+  let calls = [];
+  const loader = picker.createOpenRouterModelLoader(async (url, opts) => {
+    calls.push([url, opts]);
+    return { ok: true, status: 200, json: async () => fixture };
+  });
+  const first = await loader.load();
+  const second = await loader.load();
+  ok("model picker fetches public catalog once, sends no key, caches session",
+    calls.length === 1 && calls[0][0] === "https://openrouter.ai/api/v1/models"
+    && !JSON.stringify(calls[0][1] || {}).toLowerCase().includes("authorization")
+    && first === second && first.length === 6);
+  let attempts = 0;
+  const flaky = picker.createOpenRouterModelLoader(async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("offline");
+    return { ok: true, status: 200, json: async () => fixture };
+  });
+  let failed = false;
+  try { await flaky.load(); } catch { failed = true; }
+  ok("model picker fetch failure falls back (manual entry) and retries next open",
+    failed && (await flaky.load()).length === 6 && attempts === 2);
+  const httpFail = picker.createOpenRouterModelLoader(async () => ({ ok: false, status: 503 }));
+  let httpFailed = false;
+  try { await httpFail.load(); } catch { httpFailed = true; }
+  ok("model picker HTTP failure rejects for the plain error state", httpFailed);
+  // Selection writes the Model field exactly like manual entry.
+  const field = { value: "openrouter/free" };
+  const written = picker.applyModelSelection(field, " google/gemma-4-31b-it:free ");
+  ok("model picker selection writes model id field",
+    written === "google/gemma-4-31b-it:free" && field.value === "google/gemma-4-31b-it:free"
+    && picker.applyModelSelection(field, "  ") === "" && field.value === "google/gemma-4-31b-it:free");
+  const uiJs2 = readText("runtime/ui.js");
+  ok("model picker UI wired, textContent-only, manual field kept",
+    uiJs2.includes('id="ns-model-select"') && uiJs2.includes('id="ns-model-search"')
+    && uiJs2.includes('id="ns-model" list="ns-model-options"')
+    && uiJs2.includes('option.textContent = `${model.free ? "FREE')
+    && uiJs2.includes("Could not load the OpenRouter model list. Type a model id")
+    && uiJs2.includes("refreshModelPicker()"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

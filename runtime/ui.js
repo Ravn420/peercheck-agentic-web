@@ -26,6 +26,12 @@ import { PRESENTATION_CSS, renderMarkdown, renderRichComponent } from "./cruse-r
 import { createTurnStatusController } from "./turn-status.js";
 import { reviewActions, setActionWindowPrompt } from "./action-transport.js";
 import { OpenRouterConnect } from "./openrouter-connect.js";
+import {
+  applyModelSelection,
+  createOpenRouterModelLoader,
+  filterOpenRouterModels,
+  isOpenRouterRouter,
+} from "./model-picker.js";
 import { OtariConnect } from "./otari-connect.js";
 import { InUseLine } from "./in-use-line.js";
 import { EnterKey } from "./enter-key.js";
@@ -330,6 +336,8 @@ fieldset.ns-w-row{min-width:0;margin:0;padding:0;border:0}
 .ns-or{color:var(--ns-muted,#666)}
 .ns-openrouter-key{display:flex;flex-direction:column;gap:2px}
 .ns-openrouter-key[hidden]{display:none}
+.ns-model-picker{display:flex;flex-direction:column;gap:4px}
+.ns-model-picker[hidden]{display:none}
 .ns-openrouter-key a{color:var(--ns-primary,#2563eb);font-weight:600}
 .ns-otari-key{display:flex;flex-direction:column;gap:2px}
 .ns-otari-key[hidden]{display:none}
@@ -421,6 +429,11 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       ${canConnectOtari ? `<div class="ns-hint">Connect with Otari: pick the region your Otari account is in, sign in to otari.ai and approve a key for this site, with nothing to copy. You choose its spending limit and when it expires.</div>` : ""}
       ${canConnect ? `<div class="ns-hint">Connect with OpenRouter: sign in and approve a key for this site, with nothing to copy. It uses OpenRouter's free-models router (20 requests a minute, 50 a day; each assistant turn can use several). If OpenRouter sends you to its main page instead, sign in to OpenRouter first in this browser, then connect again.</div>`
         : `<div class="ns-hint">Connect with OpenRouter cannot run inside a frame, so that button opens the public PeerCheck site in its own tab, where sign-in works. Or paste an OpenRouter key above — that works here.</div>`}
+      <div class="ns-model-picker" id="ns-model-picker" hidden>
+        <label>OpenRouter models <input id="ns-model-search" type="search" placeholder="Search all OpenRouter models" autocomplete="off"></label>
+        <select id="ns-model-select" aria-label="Choose an OpenRouter model"></select>
+        <div id="ns-model-picker-hint" class="ns-hint" role="status"></div>
+      </div>
       <details class="ns-settings-advanced">
         <summary>Advanced settings (optional)</summary>
         <div class="ns-settings-advanced-body">
@@ -1122,6 +1135,10 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   const keyEl = root.querySelector("#ns-key");
   const modelEl = root.querySelector("#ns-model");
   const modelOptionsEl = root.querySelector("#ns-model-options");
+  const modelPickerEl = root.querySelector("#ns-model-picker");
+  const modelSearchEl = root.querySelector("#ns-model-search");
+  const modelSelectEl = root.querySelector("#ns-model-select");
+  const modelPickerHintEl = root.querySelector("#ns-model-picker-hint");
   const hintEl = root.querySelector("#ns-router-hint");
   const profileHintEl = root.querySelector("#ns-profile-hint");
   const saveProfileBtn = root.querySelector("#ns-save-profile");
@@ -1214,6 +1231,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     modelEl.value = profile.model || "";
     routerEl.value = resolveByokRouter(profile.router || "");
     refreshHint();
+    refreshModelPicker();
   };
   const currentProfileDraft = (id) => {
     let router = routerEl.value.trim();
@@ -1290,6 +1308,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     profileEl.value = "";
     if (message) setProfileHint(message);
     refreshHint();
+    refreshModelPicker();
   };
   const fetchAvailableModels = async (router, key) => {
     if (!router || isMockRouter(router)) return null;
@@ -1317,6 +1336,59 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       return null;
     }
   };
+  // OpenRouter model picker: when the Provider URL is OpenRouter, list every
+  // model from its public catalog (no key sent, cached for the session) so the
+  // visitor picks instead of typing an id. Free models sort first and are
+  // marked; picking only fills the Model field above, exactly like typing it,
+  // so Save and start / saved setups behave as before. Any other provider, or
+  // a failed catalog load, leaves manual entry as the way in.
+  const openRouterModels = createOpenRouterModelLoader();
+  let openRouterCatalog = null;
+  const renderModelPickerOptions = () => {
+    const shown = filterOpenRouterModels(openRouterCatalog || [], modelSearchEl.value);
+    modelSelectEl.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = shown.length
+      ? `Choose a model (${shown.length} shown, free first)`
+      : "No models match that search";
+    modelSelectEl.appendChild(placeholder);
+    for (const model of shown) {
+      const option = document.createElement("option");
+      option.value = model.id;
+      // Remote text: textContent only, never innerHTML.
+      option.textContent = `${model.free ? "FREE · " : ""}${model.name} — ${model.id}`;
+      modelSelectEl.appendChild(option);
+    }
+    // Reflect the field's current model when it is in the shown list.
+    modelSelectEl.value = shown.some((m) => m.id === modelEl.value.trim()) ? modelEl.value.trim() : "";
+  };
+  const refreshModelPicker = async () => {
+    if (!isOpenRouterRouter(routerEl.value.trim())) {
+      modelPickerEl.hidden = true;
+      return;
+    }
+    modelPickerEl.hidden = false;
+    if (openRouterCatalog) { renderModelPickerOptions(); return; }
+    modelPickerHintEl.textContent = "Loading OpenRouter models…";
+    try {
+      openRouterCatalog = await openRouterModels.load();
+      if (!isOpenRouterRouter(routerEl.value.trim())) { modelPickerEl.hidden = true; return; }
+      const freeCount = openRouterCatalog.filter((m) => m.free).length;
+      modelPickerHintEl.textContent =
+        `${openRouterCatalog.length} models (${freeCount} free, listed first). Picking one fills the Model field; then select Save and start.`;
+      renderModelPickerOptions();
+    } catch {
+      // Offline or catalog down: manual entry still works, say so plainly.
+      modelPickerHintEl.textContent =
+        "Could not load the OpenRouter model list. Type a model id in the Model field instead.";
+      modelSelectEl.replaceChildren();
+    }
+  };
+  modelSearchEl.addEventListener("input", renderModelPickerOptions);
+  modelSelectEl.addEventListener("change", () => {
+    if (modelSelectEl.value) applyModelSelection(modelEl, modelSelectEl.value);
+  });
   // True when a turn would send a real router an empty model or the mock
   // placeholder, which the runtime refuses. A chosen model is what every agent
   // sends; without one, each agent's own model counts.
@@ -1435,8 +1507,9 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     if (profileEl.value && selectedProfile?.key !== keyEl.value.trim()) profileEl.value = "";
     refreshKeyHelp();
     refreshHint();
+    refreshModelPicker();
   });
-  routerEl.addEventListener("input", refreshHint);
+  routerEl.addEventListener("input", () => { refreshHint(); refreshModelPicker(); });
   modelEl.addEventListener("input", () => {
     const normalized = normalizeModelName(modelEl.value);
     if (normalized !== modelEl.value.trim() && normalized) modelEl.value = normalized;
@@ -1523,6 +1596,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     setProfileHint(`Deleted setup "${oldName}".`);
   });
   refreshHint();
+  refreshModelPicker();
   if (needsByok) setProfileHint(setupMessage, "warn");
   // Report the OpenRouter or Otari sign-in that boot() finished before this panel existed.
   if (connect) {
