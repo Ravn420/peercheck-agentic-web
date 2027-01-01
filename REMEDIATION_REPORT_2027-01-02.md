@@ -36,7 +36,7 @@ The two models were also added as BYOK presets in `runtime/ui.js` (Cloudflare Wo
 | F-08 anti-framing | Fixed | `frame-ancestors 'none'` + `X-Frame-Options: DENY` in `_headers` (main + partner). Test asserts both. Deployed headers still to verify at release (F-09) |
 | F-09 full HTTPS conformance | **Closed** | Deployed `a2d170f` via Wrangler; official checker full run PASS (exit 0) incl. page check, `--scripted-only`. See Addendum 4 |
 | F-10 doc contradictions | Fixed | README/SUBMISSION counts and status reconciled to 333/59 (2 Jan 2027). Superseded same day: `a2d170f` was deployed and verified live (Addendum 3), so the live site now matches the worktree revision |
-| F-11 browser/E2E + CI | **Partial** | Manual in-app-browser smoke passed locally and live (Addenda 2–3); official checker page check PASS (Addendum 4). Still open: no automated E2E harness, no CI |
+| F-11 browser/E2E + CI | **Partial (harness done)** | Manual in-app-browser smoke passed locally and live (Addenda 2–3); official checker page check PASS (Addendum 4); automated Playwright harness `tests/e2e-peercheck.mjs` run against live site: **7/7 passed** (Addendum 5). Still open: CI wiring only |
 | F-12 stale counts | Fixed | 270 → 333 in README, SUBMISSION, AGENTS.md guidance |
 | F-13 Python server MIME | Fixed (docs) | README now labels `python3 -m http.server` rehearsal-only for `.mjs`; `dev-server.mjs` (Node, correct MIME) provided |
 | F-14 provenance | Fixed | `site.js` + README now say "based on pinned upstream (a5efcf5 lineage), with local patches in runtime/README.md", consistent with NOTICE |
@@ -107,3 +107,19 @@ node ../agentic-web-official/conformance/check_site.mjs https://peercheck-agenti
 Result: **PASS, exit code 0** — "The files and the page meet the Stage 1 criteria." Full output saved in `conformance-run.txt`. Highlights: S1/S2, M1–M5, L1, N1–N8, N11, N12, F1, R1 all PASS; page check drove the deployed page through both scripted turns, grounded calls to `website_check_peer`, `website_get_peercheck_state`, and `website_explain_verdict` succeeded (P3), partner-contact consent gate passed (P5), and the visitor key went only to the model router (P6). Caveats recorded honestly: `--scripted-only` means the real-model request (P2) was skipped by design (INFO, not a failure), and the checker notes the default router is the scripted mock with BYOK via Otari. Browser: Playwright Chromium 1248 (`chrome-win64`); Chrome printed sandbox permission noise on stderr but the page check completed.
 
 F-09 is therefore **closed** for the deployed `a2d170f` revision. F-11 remains partial only in its automation half (no E2E harness/CI); manual browser verification now exists both locally and against the live HTTPS site, plus this official page check.
+
+## Addendum 5 — F-11 automated harness run (same day)
+
+Jay asked to use the Cloudflare models in this chat and a subagent for the remaining F-11/submission-assets work. `@cf/openai/gpt-oss-20b` drafted the harness test list and `@cf/meta/llama-3.3-70b-instruct-fp8-fast` reviewed remaining compliance items (advisory only; selectors were verified against the live page). A subagent drafted the screenshot shot-list and a ~96-second demo storyboard/script for Jay to record personally — saved as `submission-assets/DEMO_STORYBOARD.md`. Per Devpost rules the video must be Jay personally explaining; no AI narration was or will be used to fake that.
+
+Automated harness: `node tests/e2e-peercheck.mjs` (Playwright + local Chromium 1248, scripted page only, no API key) against `https://peercheck-agentic-web.pages.dev/`:
+
+- PASS page loads with Maya ALLOW-LESS counts (7 asked / 5 reduced / 2 withheld)
+- PASS hostile tax-ID sample BLOCKs
+- PASS broken listing BLOCKs
+- PASS consent dialog names origin (`https://example.com`)
+- PASS decline => 0 requests made (cross-origin request count = 0)
+- PASS Escape closes consent dialog
+- PASS share toggle updates receipt
+
+**7/7 passed, exit 0.** Screenshots captured to `submission-assets/` (`01-maya-allow-less.png`, `02-hostile-block.png`, `03-broken-block.png`, `04-maya-receipt.png`, `06-consent-decline-zero-requests.png`) and visually verified. Remaining F-11 item is CI wiring only (run `node tests/run_tests.mjs`, `node run-vectors.mjs`, and `node tests/e2e-peercheck.mjs` on push); remaining submission items are Jay's personal demo video and the Devpost entry itself.
