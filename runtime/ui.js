@@ -37,6 +37,7 @@ import { InUseLine } from "./in-use-line.js";
 import { EnterKey } from "./enter-key.js";
 import { isPublisherFundedRouter } from "./engine.js";
 import { trustedHtml } from "./trusted-types.js";
+import { decidePeerRelay } from "./peer-relay.js";
 
 export const AI_MODEL_SETTINGS_LABEL = "AI model settings";
 export const API_KEY_HELP_URL = "https://ai.google.dev/gemini-api/docs/api-key";
@@ -275,6 +276,7 @@ fieldset.ns-w-row{min-width:0;margin:0;padding:0;border:0}
 .ns-send.ns-send-steering{background:var(--ns-accent,var(--ns-primary,#2563eb))}
 .ns-msg.user.ns-steering-message{outline:1px solid color-mix(in srgb,currentColor 35%,transparent);outline-offset:-3px}
 .ns-msg.bot.ns-private-note{border:1px dashed var(--ns-border,#c8c8c8);background:transparent}
+.ns-msg.bot.ns-peer-reply{border:1px solid var(--ns-border,#c8c8c8);max-width:100%}
 .ns-private-note strong{display:block;font-size:13px;margin-bottom:4px}
 .ns-private-note .ns-private-value{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;letter-spacing:.03em}
 .ns-right{display:flex;flex-direction:column;gap:12px;min-height:0}
@@ -658,6 +660,29 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   engine.onAnswerDelta = undefined;
 
   let activeTurnStream = null;
+  // peer_reply notes recorded by the runner during the current turn; code
+  // renders the relay block from these (peer-relay.js), never the model.
+  let turnPeerEvents = [];
+  trace.addEventListener("event", (e) => {
+    if (e.detail?.kind === "peer_reply") turnPeerEvents.push(e.detail);
+  });
+  function renderPeerRelay(modelText, turnFailed = false) {
+    const block = decidePeerRelay({ events: turnPeerEvents, modelText, turnFailed });
+    turnPeerEvents = [];
+    if (!block) return;
+    const bubble = addBubble(msgs, "bot", "");
+    bubble.classList.add("ns-peer-reply");
+    const heading = document.createElement("strong");
+    heading.textContent = block.kind === "reply"
+      ? `Peer reply:${block.origin ? ` (${block.origin})` : ""}` : block.text;
+    bubble.append(heading);
+    if (block.kind === "reply") {
+      const body = document.createElement("div");
+      body.textContent = block.text; // untrusted peer text: textContent only
+      bubble.append(body);
+    }
+    msgs.scrollTop = msgs.scrollHeight;
+  }
   engine.onActionConfirm = items => reviewActions(items);
   let actionSubmissionBusy = false;
   const idlePlaceholder = input.getAttribute("placeholder") || "Type a request…";
@@ -689,6 +714,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     }
     text = (text || "").trim();
     if (!text || activeTurnStream) return false;
+    turnPeerEvents = [];
     if (!await validateConfiguredModel()) return false;
     input.value = "";
     addBubble(msgs, "user", text);
@@ -711,12 +737,14 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       if (!currentBot) currentBot = addBubble(msgs, "bot", clean);
       renderMarkdown(currentBot, clean);
       if (!clean) currentBot.remove();
+      renderPeerRelay(clean);
       renderPresentation(msgs, result.presentation, runUserTurn, result.turnId);
       renderPrivateNote(msgs, result.privateData);
       requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
     } catch (err) {
       turnStatusController.clear();
       addBubble(msgs, "bot", "⚠️ " + err.message);
+      renderPeerRelay("", true);
     } finally {
       turnStatusController.clear();
       if (activeTurnStream === stream) activeTurnStream = null;

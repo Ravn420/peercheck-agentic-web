@@ -1101,5 +1101,42 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     && uiJs2.includes("refreshModelPicker()"));
 }
 
+// --- deterministic peer relay (code renders peer reply, not the model) ------
+{
+  const relay = await import("../runtime/peer-relay.js");
+  const reply = "Platelet inventory is healthy at Center A; 12-hour stockout risk is low, transfer Center B first.";
+  const ev = [{ peerOrigin: "plateletflow-central.vercel.app", status: "reply", text: reply }];
+  const selfDesc = "PeerCheck's guide and handshake pilot rehearse consent and share-list rules.";
+  const block = relay.decidePeerRelay({ events: ev, modelText: selfDesc });
+  ok("relay: code block shows peer reply even when model self-describes",
+    block?.kind === "reply" && block.text === reply && block.origin === "plateletflow-central.vercel.app");
+  ok("relay: dedupe when model already relayed verbatim",
+    relay.decidePeerRelay({ events: ev, modelText: `Peer reply: ${reply}` }) === null);
+  ok("relay: no reply arrived -> honest line",
+    relay.decidePeerRelay({ events: [{ peerOrigin: "x.example", status: "none" }], modelText: selfDesc })?.text
+      === "No peer reply was received."
+    && relay.decidePeerRelay({ events: ev, modelText: "", turnFailed: true })?.kind === "none"
+    && relay.decidePeerRelay({ events: [{ status: "reply", text: "  " }], modelText: selfDesc })?.kind === "none"
+    && relay.decidePeerRelay({ events: [{ status: "reply", text: "The user declined to contact x.example. Proceed without it." }], modelText: selfDesc })?.kind === "none");
+  ok("relay: no peer call (BLOCK/not released/chat) -> no block",
+    relay.decidePeerRelay({ events: [], modelText: selfDesc }) === null);
+  const htmlBlock = relay.decidePeerRelay({
+    events: [{ peerOrigin: "x.example", status: "reply", text: "<img src=x onerror=alert(1)> inventory ok" }],
+    modelText: selfDesc });
+  const uiRelay = readText("runtime/ui.js");
+  ok("relay: peer HTML stays inert text (textContent-only render)",
+    htmlBlock.text.includes("<img") && uiRelay.includes("body.textContent = block.text")
+    && uiRelay.includes('bubble.classList.add("ns-peer-reply")')
+    && !uiRelay.includes("bubble.innerHTML"));
+  ok("relay: AAOSA envelope unwrapped, long reply capped",
+    relay.peerReplyText(JSON.stringify({ Mode: "Fulfill", Name: "p", Response: reply })) === reply
+    && relay.capPeerText("a".repeat(5000)).length < 4100);
+  const runnerJs = readText("runtime/runner.js");
+  ok("relay: runner captures only released peer_under_test replies",
+    runnerJs.includes('entry.label === "peer_under_test"')
+    && runnerJs.includes('ctx.trace.note("peer_reply"')
+    && uiRelay.includes("decidePeerRelay({ events: turnPeerEvents"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

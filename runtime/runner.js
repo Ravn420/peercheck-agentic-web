@@ -15,6 +15,7 @@ import { parseAgentResponse, agentPresentationContext, normalizePresentation, co
 import { applyPendingSteering, runInterruptibleModelCall } from "./turn-control.js";
 import { assertModelForRouter, effectiveModel } from "./model.js";
 import { RemoteRegistry } from "./remote.js";
+import { capPeerText } from "./peer-relay.js";
 
 let invocationSequence = 0;
 
@@ -671,6 +672,11 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
   }
 
   if (entry.kind === "remote") {
+    // Deterministic relay capture: only the released peer_under_test call is
+    // recorded for code-rendered relay (peer-relay.js); chained partner calls
+    // inside the peer are not. BLOCK peers are never supplied, so no note.
+    const relayPeer = entry.label === "peer_under_test";
+    const notePeerReply = (fields) => { if (relayPeer) ctx.trace.note("peer_reply", { parent: parentSpan, origin: ctx.displayOrigin, ...fields }); };
     const requestText = argsToText(args);
     const host = hostOfUrl(entry.url);
     const parsed = parseExternalAgent(entry.url, ctx.baseOrigin);
@@ -683,6 +689,7 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
         parent: parentSpan, origin: ctx.displayOrigin, target: entry.url,
         reason: budgetReason, remoteCalls: ctx.composition?.remoteCalls,
       });
+      notePeerReply({ peerOrigin: host, status: "none" });
       return `Skipped ${entry.label || host}: ${budgetReason}. Continue with available results and do not retry it.`;
     }
     if (requiresThirdPartyApproval(entry.url, ctx.baseOrigin)) {
@@ -704,6 +711,7 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       if (decision === "decline") {
         releaseRemoteBudget(ctx.composition, budgetKey);
         ctx.trace.note("consent", { parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host, decision: "declined" });
+        notePeerReply({ peerOrigin: host, status: "none" });
         return `The user declined to contact ${host}. Proceed without it and note that to the user.`;
       }
     }
@@ -713,8 +721,10 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       session = await ctx.resolveRemote(entry.url, chain, parentSpan);
     } catch (err) {
       if (err?.code === "COMPOSITION_CYCLE" || err?.code === "COMPOSITION_DEPTH") {
+        notePeerReply({ peerOrigin: host, status: "none" });
         return `Skipped ${entry.label || host}: that network is already in this request's call chain. Continue with available results and do not retry it.`;
       }
+      notePeerReply({ peerOrigin: host, status: "none" });
       throw err;
     }
     // As in neuro-san, the agent that makes the call sets the sly_data rules for it.
@@ -735,7 +745,14 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       sly_data: downstreamSly,
       chat_filter: { chat_filter_type: "MINIMAL" },
     };
-    const { result, slyData: returned } = await session.invoke(request, { parentSpan, chain, composition: ctx.composition });
+    let result, returned;
+    try {
+      ({ result, slyData: returned } = await session.invoke(request, { parentSpan, chain, composition: ctx.composition }));
+    } catch (err) {
+      notePeerReply({ peerOrigin: host, status: "none" });
+      throw err;
+    }
+    notePeerReply({ peerOrigin: host, status: "reply", text: capPeerText(result) });
     // Keep only the fields this agent accepts back (allow.from_downstream). They join this
     // call's sly_data, never the text the model reads. "__proto__" would change the
     // object's prototype instead of adding a field, so it is skipped.
