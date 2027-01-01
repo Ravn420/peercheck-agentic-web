@@ -37,28 +37,6 @@
         </div>
         <p class="hero-microline">No data sent yet · You approve every ask</p>
         <p id="guided-step-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
-        <div class="tour" aria-label="Judge tour, three stops">
-          <p class="tour-title">45-second tour</p>
-          <button type="button" id="demo-button" class="demo-button">Try the 60-second demo</button>
-          <p class="note demo-note">Runs Maya’s labelled synthetic enquiry through the real rehearsal controls. No external site is contacted.</p>
-          <ol>
-            <li><button type="button" class="secondary" id="tour-1">1 · Rehearse Maya</button></li>
-            <li><button type="button" class="secondary" id="tour-2">2 · Accept less</button></li>
-            <li><button type="button" class="secondary" id="tour-3">3 · Rehearse your own site</button></li>
-          </ol>
-          <p class="note">Escapable any time — every stop uses the real controls below.</p>
-        </div>
-        <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,
-           live location and exact income to a rental listing at enquiry stage. PeerCheck rehearsed the ask first
-           and counter-offered an age band, suburb, relay address, first name and income band —
-           <strong>7 asked · 5 reduced answers ready — not sent · 2 withheld · 0 exact values as asked</strong> —
-           ready for our labelled synthetic partner manager to accept less for an inspection enquiry,
-           with nothing sent until you approve.</p>
-        <p><strong>Not a verdict on a site. A counter-offer on an ask</strong> — over data granularity, for a stage, withheld named. PeerCheck does not decide that a peer is trusted in general; it decides what this peer may receive for this task.</p>
-        <p class="note">Synthetic sample — nothing outside this site contacted yet. Answers are self-declared and
-           unverified; reduced is not anonymous. PeerCheck is a decision aid and machine-readable offer, not a vault:
-           it sends nothing on your behalf.</p>
-
        </div>
        <article class="neg-card" id="negotiation-card" data-state="sample" data-verdict="ALLOW-LESS" data-pc-motion data-pc-verdict-card data-pc-stage="verdict" data-pc-approved="false" aria-labelledby="neg-card-heading">
         <div class="neg-card-head">
@@ -98,16 +76,37 @@
         </details>
        </article>
       </section>
-      <div class="quick-actions" aria-label="Quick actions">
-        <a class="quick-action quick-action-primary" href="#rehearse"><span class="quick-action-icon" aria-hidden="true">◐</span><span><strong>Rehearse an ask</strong><small>See what would be shared before it moves.</small></span></a>
-        <button type="button" class="quick-action" data-modal-target="agent-details"><span class="quick-action-icon" aria-hidden="true">⌘</span><span><strong>Inspect the network</strong><small>Manifest, runtime, and interoperability details.</small></span></button>
-        <button type="button" class="quick-action" data-modal-target="assistant"><span class="quick-action-icon" aria-hidden="true">✦</span><span><strong>Ask for help</strong><small>Understand a result without changing it.</small></span></button>
-      </div>
       <ul class="trust-strip" aria-label="Trust basics">
         <li>Demo works with no key</li>
         <li>Your key is stored in your browser, sent only to your chosen provider</li>
         <li>Consent before contact</li>
       </ul>
+
+      <section class="hero-story" aria-label="Judge tour and Maya's story">
+        <div class="tour" aria-label="Judge tour, three stops">
+          <p class="tour-title">60-second tour</p>
+          <button type="button" id="demo-button" class="demo-button">Try the 60-second demo</button>
+          <p class="note demo-note">Runs Maya’s labelled synthetic enquiry through the real rehearsal controls. No external site is contacted.</p>
+          <ol>
+            <li><button type="button" class="secondary" id="tour-1">1 · Rehearse Maya</button></li>
+            <li><button type="button" class="secondary" id="tour-2">2 · Accept less</button></li>
+            <li><button type="button" class="secondary" id="tour-3">3 · Rehearse your own site</button></li>
+          </ol>
+          <p class="note">Escapable any time — every stop uses the real controls below.</p>
+        </div>
+        <div class="hero-story-copy">
+        <p>Maya&rsquo;s agent was about to send her exact date of birth, street address, email, phone, full name,
+           live location and exact income to a rental listing at enquiry stage. PeerCheck rehearsed the ask first
+           and counter-offered an age band, suburb, relay address, first name and income band —
+           <strong>7 asked · 5 reduced answers ready — not sent · 2 withheld · 0 exact values as asked</strong> —
+           ready for our labelled synthetic partner manager to accept less for an inspection enquiry,
+           with nothing sent until you approve.</p>
+        <p><strong>Not a verdict on a site. A counter-offer on an ask</strong> — over data granularity, for a stage, withheld named. PeerCheck does not decide that a peer is trusted in general; it decides what this peer may receive for this task.</p>
+        <p class="note">Synthetic sample — nothing outside this site contacted yet. Answers are self-declared and
+           unverified; reduced is not anonymous. PeerCheck is a decision aid and machine-readable offer, not a vault:
+           it sends nothing on your behalf.</p>
+        </div>
+      </section>
 
       <section id="rehearse" aria-labelledby="rehearse-heading" tabindex="-1">
         <p class="eyebrow">◐ COUNTER-OFFER</p>

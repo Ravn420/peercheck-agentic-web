@@ -215,6 +215,9 @@ for (const [id, sample] of Object.entries(SAMPLES)) {
   radio.addEventListener("change", () => {
     state.pickedSample = id;
     urlInput.value = "";
+    // Guided run: choosing never checks. Step 2 Consent must be shown and
+    // confirmed before any check runs, synthetic samples included.
+    if (state.guided.open) { updateNegotiationCard(); return; }
     if (!suppressAutoCheck) { explicitCheck = true; void checkSample(); } // same-origin synthetic: no consent needed
   });
   const text = el("span", "sample-text");
@@ -337,7 +340,6 @@ function render(result, { focusHeading = false } = {}) {
       if (vented.length) {
         const chips = el("p", "vented-chips");
         for (const field of vented) chips.append(el("span", "vented-chip", `× ${fieldLabel(field)}`));
-        chips.append(el("span", "vented-note", "vented"));
         hero.append(chips, el("p", "sealed-heading", "WITHHELD — NEVER SENT (THIS REHEARSAL)"));
         for (const field of vented) {
           const tokenText = el("span", "sealed-token-text");
@@ -431,6 +433,7 @@ function renderToggles(result) {
       renderReceipt(result, lists);
       renderOfferSlip(result, lists);
       renderProceed(result, lists);
+      updateNegotiationCard(result); // hero counts follow the same toggles
       pulse($("receipt")); pulse($("offer-slip"));
       announce(`Sharing ${lists.share.length} reduced answer${lists.share.length === 1 ? "" : "s"}; ` +
         `${countsFor(result, lists).withheld} withheld with no counter-offer \u2014 never sent. Receipt and offer slip updated. ` +
@@ -514,7 +517,7 @@ function renderProceed(result, lists = null) {
     proceedBox.append(el("p", "approval-heading", "No approval needed — nothing sent"),
       el("p", "blocked-note",
       "This peer is blocked and will never be supplied to the pilot agent. The evidence above is quoted from its own published files."),
-      button("Rehearse Maya’s synthetic enquiry instead", "secondary maya-alt", () => { pickSample("good-peer"); explicitCheck = true; void checkSample(); }));
+      button("Rehearse Maya’s synthetic enquiry instead", "secondary maya-alt", () => requestSampleCheck("good-peer")));
     return;
   }
   if (state.binding?.proceedConsent && state.binding.resultId === result.id) {
@@ -574,20 +577,24 @@ async function checkSample({ focusHeading = false } = {}) {
   try {
     updateTrace(1, "Inspecting published capabilities");
     const run = await withWatchdog(runSampleCheck(sampleId));
-    if (isStale()) return; // superseded while in flight: discard, never render/bind
-    if (!run.ok) { clearProceedBinding(); showMessage(`Sample check could not run: ${run.reason}`); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); return; }
+    if (isStale()) return false; // superseded while in flight: discard, never render/bind
+    if (!run.ok) { clearProceedBinding(); const m = `Sample check could not run: ${run.reason}`; showMessage(m); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); guidedCheckFailed(m); return false; }
     updateTrace(2, "Analyzing the request");
     logConsent(`synthetic sample rehearsed same-origin (${sampleId}); 0 external requests`);
-    if (!recordResult(run.result, { peerUrl: run.peerUrl, sample: sampleId, origin: run.result.origin, checkConsent: "sample", checkSeq: seq })) return;
+    if (!recordResult(run.result, { peerUrl: run.peerUrl, sample: sampleId, origin: run.result.origin, checkConsent: "sample", checkSeq: seq })) return false;
     clearStoredPeerLink();
     render(run.result, { focusHeading });
     setBusy(false, `Checked ${run.result.label}: ${run.result.verdict}. Nothing outside this site was contacted.`);
+    return true;
   } catch (error) {
-    if (isStale()) return;
+    if (isStale()) return false;
     clearProceedBinding();
-    showMessage(`Sample check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
+    const m = `Sample check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`;
+    showMessage(m);
     updateTrace(-1, "Could not complete \u2014 nothing sent");
     setBusy(false, "");
+    guidedCheckFailed(m);
+    return false;
   }
 }
 
@@ -602,12 +609,20 @@ async function checkTyped(typed, origin) {
       pageOrigin: location.origin,
       consent: { origin, allowed: true },
     }));
-    if (!isCurrentCheck(seq)) return; // stale result discarded
-    if (!run.ok) { clearProceedBinding(); showMessage(`Check could not run: ${run.reason}. Nothing was contacted.`); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); return; }
+    if (!isCurrentCheck(seq)) return false; // stale result discarded
+    if (!run.ok) { clearProceedBinding(); const m = `Check could not run: ${run.reason}. Nothing was contacted.`; showMessage(m); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); guidedCheckFailed(m); return false; }
     updateTrace(2, "Analyzing the request");
     logConsent(`consented GET of agent files from ${run.origin}`);
-    if (!recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed", checkSeq: seq })) return;
+    if (!recordResult(run.result, { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed", checkSeq: seq })) return false;
     clearStoredPeerLink();
+    // Guided cross-origin: arm the fresh step-2 consent BEFORE rendering, so
+    // guidedOnResult cannot jump to the BLOCK verdict ahead of re-consent.
+    if (run.needsReconsent && state.guided.open) {
+      setGuided({
+        awaitingResult: false, consentError: null,
+        pendingCheck: { kind: "url", typed: run.needsReconsent.url, origin: run.needsReconsent.origin, redirectFrom: origin },
+      });
+    }
     render(run.result);
     if (run.needsReconsent) {
       // Cross-origin network file (redirects are refused at fetch): nothing
@@ -619,16 +634,23 @@ async function checkTyped(typed, origin) {
         "Nothing was fetched from that origin. Allow PeerCheck to check that origin instead " +
         "(same limits: agent-manifest.json and network file only, no personal data)?";
       setBusy(false, `Network file on ${run.needsReconsent.origin}; nothing fetched there pending your consent.`);
-      motionStage("consent", false); openModal(consentDialog);
-      return;
+      motionStage("consent", false);
+      // Guided: step 2 itself is the visible consent surface — no covering
+      // dialog. Non-guided keeps the consent dialog.
+      if (state.guided.open) guidedGo(2); else openModal(consentDialog);
+      return false;
     }
     setBusy(false, `Checked ${origin}: ${run.result.verdict}. Origins contacted: ${run.result.originsContacted.join(", ")}.`);
+    return true;
   } catch (error) {
-    if (!isCurrentCheck(seq)) return;
+    if (!isCurrentCheck(seq)) return false;
     clearProceedBinding();
-    showMessage(`Check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
+    const m = `Check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`;
+    showMessage(m);
     updateTrace(-1, "Could not complete \u2014 nothing sent");
     setBusy(false, "");
+    guidedCheckFailed(m);
+    return false;
   }
 }
 
@@ -647,6 +669,10 @@ checkButton.addEventListener("click", () => {
   resetProceed();
   const typed = urlInput.value.trim();
   state.typedUrl = typed;
+  // Guided run: this button only advances Choose -> Consent. The check
+  // itself runs solely from the explicit confirm on visible step 2, for
+  // samples and real sites alike (even a previously allowed origin).
+  if (state.guided.open) { guidedRequestCheck(typed); return; }
   if (!typed) { void checkSample(); return; }
   const classified = classifyTargetUrl(typed, { pageOrigin: location.origin });
   if (!classified.ok) { showMessage(classified.reason); setBusy(false, "Nothing was contacted."); return; }
@@ -685,6 +711,7 @@ $("consent-decline").addEventListener("click", () => {
     ? `Declined. Nothing was fetched from ${pending.origin} and the BLOCK verdict stands.`
     : "Declined. 0 requests made.");
   setBusy(false, "Declined — 0 requests made.");
+  if (state.guided.open) guidedGo(1);
 });
 consentDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
@@ -736,7 +763,7 @@ $("proceed-allow").addEventListener("click", () => {
 $("proceed-decline").addEventListener("click", () => {
   closeModal(proceedDialog);
   resetProceed(); motionStage("verdict", false);
-  if (state.lastResult) renderProceed(state.lastResult);
+  if (state.lastResult) { renderProceed(state.lastResult); updateNegotiationCard(state.lastResult); }
   setBusy(false, "Not proceeding. The peer has not been released to the pilot.");
 });
 
@@ -773,11 +800,8 @@ function renderUnreadable(result) {
         "What the site owner would add: serve agent-manifest.json publicly with Access-Control-Allow-Origin: * " +
         "so other agent sites can read it. PeerCheck uses no proxy — a proxy would see every site you rehearse."));
       hero.append(el("p", "approval-heading", "No approval needed — nothing sent"));
-      hero.append(button("Rehearse the synthetic Maya enquiry instead", null, () => {
-        pickSample("good-peer");
-        explicitCheck = true;
-        void checkSample();
-      }));
+      hero.append(button("Rehearse the synthetic Maya enquiry instead", null,
+        () => requestSampleCheck("good-peer")));
     },
   });
   renderJumpLinks([["Receipt", "#receipt"]]);
@@ -786,7 +810,7 @@ function renderUnreadable(result) {
   if (terminalBox) terminalBox.append(
     el("p", "approval-heading", "No approval needed — nothing sent"),
     el("p", "approval-note", "This peer could not be read, so there is nothing to approve and no Proceed is offered. Nothing was sent."),
-    button("Rehearse Maya’s synthetic enquiry instead", "maya-alt", () => { pickSample("good-peer"); explicitCheck = true; void checkSample(); }));
+    button("Rehearse Maya’s synthetic enquiry instead", "maya-alt", () => requestSampleCheck("good-peer")));
   mount("receipt");
   renderReceipt(result);
   verdictBox.hidden = false;
@@ -981,6 +1005,7 @@ $("tour-3").addEventListener("click", () => {
 // modal works before/without lane-1 styles.
 const guidedPlaceholders = new Map();
 let guidedModal = null, guidedPanels = [], guidedActions = null, guidedProgress = null;
+let guidedScroll = null, guidedReturnFocus = null;
 let guidedDetailsOpen = false;
 
 function guidedMove(node, panel) {
@@ -1000,36 +1025,95 @@ function guidedRestoreAll() {
   guidedPlaceholders.clear();
   const proceedBox = $("proceed-box");
   if (proceedBox) proceedBox.style.display = "";
+  for (const node of verdictBox.querySelectorAll(".toggles, .persona, .findings, #offer-slip, #receipt, .verdict-jumps")) {
+    node.hidden = false;
+  }
+  checkButton.style.display = "";
 }
+/**
+ * Hero negotiation card = live state, never a pre-populated verdict.
+ * No result yet: honest ready state — picked sample labelled synthetic,
+ * no pill selected, counts shown as "—" (not 0, not Maya's 7/5/2/0),
+ * nothing claimed checked or sent. With a result: heading, peer node,
+ * verdict, counts (shared resultCounts via countsFor), withheld names
+ * and review rows all sync to that real checked peer.
+ */
 function updateNegotiationCard(result = state.lastResult) {
-  const counts = countsFor(result);
+  const counts = countsFor(result); // shared resultCounts; Maya = 7/5/2/0
   const verdict = result?.displayState || result?.verdict || "";
-  document.querySelectorAll("[data-neg-verdict]").forEach((n) => { n.textContent = verdict; });
+  const sample = SAMPLES[state.pickedSample];
+  const peerHost = (() => {
+    try { return new URL(result?.origin || result?.peerUrl).host; } catch { return null; }
+  })();
+  // Heading syncs to the real peer: bound result label, else picked sample.
+  document.querySelectorAll('[data-neg="peer-label"], #neg-card-heading').forEach((n) => {
+    const raw = result?.label || sample?.label || "Peer site";
+    const synthetic = result ? !!result.synthetic : true;
+    const base = raw.replace(/\s*\((?:labelled )?synthetic(?: sample)?\)\s*$/i, "");
+    n.replaceChildren(document.createTextNode(synthetic ? `${base} ` : base));
+    if (synthetic) n.append(el("span", "neg-sample-label", "(labelled synthetic sample)"));
+  });
+  document.querySelectorAll('[data-neg="peer-name"]').forEach((n) => {
+    n.textContent = !result || result.synthetic ? "Synthetic peer" : (peerHost || "Peer site");
+  });
+  document.querySelectorAll("[data-neg-verdict]").forEach((n) => {
+    n.textContent = verdict || "Not checked yet";
+  });
   document.querySelectorAll("[data-neg-pill]").forEach((n) => {
-    const live = n.dataset.negPill === verdict;
+    const live = !!verdict && n.dataset.negPill === verdict;
     n.classList.toggle("is-selected", live);
     if (live) n.setAttribute("aria-current", "true"); else n.removeAttribute("aria-current");
   });
   document.querySelectorAll("[data-neg-count]").forEach((n) => {
-    n.textContent = String(counts[n.dataset.negCount] ?? "");
+    n.textContent = result ? String(counts[n.dataset.negCount] ?? "—") : "—";
   });
   document.querySelectorAll("[data-neg-withheld]").forEach((n) => {
+    if (!result) {
+      n.textContent = "Withheld — never sent: shown after the check · nothing sent yet";
+      return;
+    }
     const names = counts.withheldFields; // no-counter only (Maya: phone + exact location)
     n.textContent = names.length
       ? `Withheld — never sent: ${names.map(fieldLabel).join(" · ")}`
       : "Withheld — never sent: nothing";
   });
   document.querySelectorAll("[data-neg-status]").forEach((n) => {
-    n.textContent = !result ? "No data sent yet · You approve every ask"
+    n.textContent = !result
+      ? "Ready — no check run yet · No data sent"
       : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped — nothing sent · no approval needed"
       : state.binding?.proceedConsent ? "Approved — peer released to the pilot"
       : "Counter-offer ready — not sent";
   });
-  document.querySelectorAll("[data-neg-flow]").forEach((n) => { n.dataset.verdict = verdict; });
+  document.querySelectorAll('[data-neg="review-rows"]').forEach((n) => {
+    if (!result) {
+      n.replaceChildren(
+        el("p", null, sample
+          ? `${sample.label}: ${sample.blurb}`
+          : "Pick a labelled synthetic sample or a real site to rehearse."),
+        el("p", "note", "Ready state — no verdict yet. Run the guided check and this card "
+          + "shows that peer's actual counter-offer. Nothing is sent before your approval."));
+      return;
+    }
+    const share = listsFor(result).share;
+    n.replaceChildren(
+      el("p", null, `Reduced answers offered: ${share.length ? labelList(share) : "none"}`),
+      el("p", null, `Withheld: ${counts.withheldFields.length ? labelList(counts.withheldFields) : "nothing"}`),
+      el("p", "note", result.synthetic
+        ? "Labelled synthetic sample — nothing outside this site contacted yet. Nothing is sent before your approval."
+        : "From this peer's published files as checked. Nothing is sent before your approval."));
+  });
+  document.querySelectorAll("[data-neg-flow]").forEach((n) => {
+    n.dataset.verdict = verdict;
+    if (!result) n.dataset.stage = "choose";
+  });
   const card = $("negotiation-card");
-  if (card && result) {
+  if (card) {
     card.dataset.verdict = verdict;
-    card.dataset.state = verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked" : "checked";
+    card.dataset.state = !result ? "ready"
+      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked" : "checked";
+    card.dataset.pcStage = !result ? "choose"
+      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked" : "verdict";
+    card.dataset.pcApproved = String(!!state.binding?.proceedConsent);
   }
   if (result) {
     motionStage(verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked"
@@ -1041,12 +1125,32 @@ function guidedBuild() {
   guidedModal = $("guided-modal") || el("dialog", "guided-modal");
   guidedModal.id = "guided-modal";
   guidedModal.setAttribute("aria-labelledby", "guided-heading");
-  Object.assign(guidedModal.style, { overscrollBehavior: "contain" });
+  // Layout that can never obscure content: flex column shell — header
+  // (with the single Close) and progress in flow at the top, one padded
+  // scroll region for the step panel, actions in flow at the bottom.
+  // Nothing is sticky/floating over the panel, so no text hides under
+  // Close or under the action bar at any scroll position. display:flex
+  // is applied only while open (guidedOpen) so a closed dialog stays
+  // display:none per UA rules.
+  Object.assign(guidedModal.style, {
+    overscrollBehavior: "contain", overflow: "hidden",
+    flexDirection: "column", gap: "0",
+  });
   const head = el("div", "guided-head");
+  Object.assign(head.style, {
+    display: "flex", alignItems: "center", justifyContent: "space-between",
+    gap: "12px", flex: "0 0 auto", paddingBottom: "4px",
+  });
   const heading = el("h2", null, "Guided run"); heading.id = "guided-heading"; heading.tabIndex = -1;
-  head.append(heading, button("Close", "secondary guided-close", () => guidedClose()));
+  Object.assign(heading.style, { flex: "1 1 auto", minWidth: "0", margin: "0" });
+  const closeButton = button("Close", "secondary guided-close", () => guidedClose());
+  Object.assign(closeButton.style, {
+    flex: "0 0 auto", minHeight: "48px", touchAction: "manipulation",
+  });
+  head.append(heading, closeButton); // the ONLY Close in the modal
   guidedProgress = el("ol", "guided-progress");
   guidedProgress.setAttribute("aria-label", "Guided run progress");
+  guidedProgress.style.flex = "0 0 auto";
   GUIDED_STEPS.forEach((label, i) => {
     const item = el("li", "guided-progress-step", `${i + 1} ${label}`);
     item.dataset.step = String(i + 1);
@@ -1057,20 +1161,34 @@ function guidedBuild() {
     panel.dataset.step = String(i + 1);
     panel.setAttribute("aria-label", label);
     panel.style.overscrollBehavior = "contain";
+    panel.style.paddingBottom = "16px";
     return panel;
   });
+  guidedScroll = el("div", "guided-scroll");
+  Object.assign(guidedScroll.style, {
+    flex: "1 1 auto", minHeight: "0", overflowY: "auto",
+    overscrollBehavior: "contain", padding: "4px 2px 20px",
+    scrollPaddingBottom: "20px", WebkitOverflowScrolling: "touch",
+  });
+  guidedScroll.append(...guidedPanels);
   guidedActions = el("div", "guided-actions");
   Object.assign(guidedActions.style, {
-    position: "sticky", bottom: "0", display: "flex", gap: "12px", flexWrap: "wrap",
+    position: "static", flex: "0 0 auto", display: "flex", gap: "12px",
+    flexWrap: "wrap", paddingTop: "12px", background: "#071120",
+    borderTop: "1px solid rgb(255 255 255 / .14)",
   });
-  guidedModal.replaceChildren(head, guidedProgress, ...guidedPanels, guidedActions);
+  guidedModal.replaceChildren(head, guidedProgress, guidedScroll, guidedActions);
   if (!guidedModal.parentNode) document.body.append(guidedModal);
   guidedModal.addEventListener("cancel", () => guidedRestoreAll());
   guidedModal.addEventListener("close", () => {
     guidedRestoreAll();
+    guidedModal.style.display = "";
+    guidedModal.classList.remove("is-closing");
     if (guidedStepLive) guidedStepLive.textContent = "";
-    setGuided({ open: false });
+    setGuided({ open: false, pendingCheck: null, awaitingResult: false, consentError: null });
     updateNegotiationCard();
+    if (guidedReturnFocus?.isConnected) guidedReturnFocus.focus?.();
+    guidedReturnFocus = null;
   });
   // Decline (step 4 real control) ends the run honestly at Done.
   guidedModal.addEventListener("click", (event) => {
@@ -1091,38 +1209,155 @@ function guidedAction(label, className, onClick) {
   node.style.touchAction = "manipulation";
   return node;
 }
+// --- Guided consent (step 2 is a real, visible gate) ------------------------
+// Choosing a peer (step 1) never runs a check. It only arms pendingCheck
+// and shows step 2; the check runs solely from the explicit confirm there.
+// That holds for synthetic samples, real sites, previously-allowed origins
+// and redirect re-consent — no covering dialog, no skipped step.
+function guidedRequestCheck(typed = urlInput.value.trim()) {
+  state.typedUrl = typed;
+  if (!typed) {
+    setGuided({
+      pendingCheck: { kind: "sample", sample: state.pickedSample },
+      awaitingResult: false, consentError: null, terminal: false, resultId: null,
+    });
+    motionStage("consent", false);
+    guidedGo(2);
+    return true;
+  }
+  const classified = classifyTargetUrl(typed, { pageOrigin: location.origin });
+  if (!classified.ok) {
+    // Stay on Choose with the reason visible; nothing was contacted.
+    checkStatus.textContent = `${classified.reason} Nothing was contacted.`;
+    announce(`${classified.reason} Nothing was contacted.`);
+    guidedGo(1);
+    return false;
+  }
+  setGuided({
+    pendingCheck: { kind: "url", typed, origin: classified.origin },
+    awaitingResult: false, consentError: null, terminal: false, resultId: null,
+  });
+  motionStage("consent", false);
+  guidedGo(2);
+  return true;
+}
+/** Maya-alt / sample shortcuts: guided goes via step 2, page checks directly. */
+function requestSampleCheck(sampleId) {
+  pickSample(sampleId);
+  if (state.guided.open) {
+    setGuided({ terminal: false, resultId: null });
+    guidedRequestCheck("");
+    return;
+  }
+  explicitCheck = true;
+  void checkSample();
+}
+/** Explicit step-2 confirm: the only guided path that starts a check. */
+async function guidedConfirmConsent() {
+  const pending = state.guided.pendingCheck;
+  if (!pending || state.guided.awaitingResult) return;
+  explicitCheck = true;
+  resetProceed();
+  // Consume any redirect marker: this confirm IS the fresh consent for
+  // that origin, so the landing result may advance to Verdict. A further
+  // redirect re-arms pendingCheck with a new redirectFrom in checkTyped.
+  setGuided({
+    awaitingResult: true, consentError: null,
+    pendingCheck: pending.kind === "url"
+      ? { kind: "url", typed: pending.typed, origin: pending.origin } : pending,
+  });
+  guidedGo(2); // re-render step 2 as "checking" — verdict step stays gated
+  if (pending.kind === "sample") {
+    state.pickedSample = pending.sample;
+    urlInput.value = "";
+    await checkSample();
+  } else {
+    recordCheckConsent(pending.origin, true);
+    pendingConsent = null;
+    await checkTyped(pending.typed, pending.origin);
+  }
+  // Success advanced to step 3 via guidedOnResult; redirect re-armed
+  // pendingCheck on step 2; failure recorded consentError on step 2.
+  if (state.guided.open && state.guided.awaitingResult) {
+    setGuided({ awaitingResult: false });
+    if (state.guided.step === 2) guidedGo(2);
+  }
+}
+function guidedDeclineConsent() {
+  const pending = state.guided.pendingCheck;
+  if (pending?.kind === "url") {
+    recordCheckConsent(pending.origin, false);
+    logConsent("declined on guided consent step before fetch; 0 requests made");
+  }
+  resetProceed();
+  setGuided({ pendingCheck: null, awaitingResult: false, consentError: null });
+  setBusy(false, pending?.redirectFrom
+    ? `Declined. Nothing was fetched from ${pending.origin} and the BLOCK verdict stands.`
+    : "Declined — 0 requests made. Nothing was sent.");
+  announce("Declined. 0 requests made. Nothing was sent.");
+  // Cross-origin decline leaves the bound BLOCK verdict standing: show it
+  // terminally. Any other decline returns to Choose.
+  if (pending?.redirectFrom && state.lastResult
+      && state.binding?.resultId === state.lastResult.id) {
+    setGuided({ terminal: true, resultId: state.lastResult.id });
+    guidedGo(3);
+    return;
+  }
+  guidedGo(1);
+}
+/** A guided check that produced no result: stay on visible step 2. */
+function guidedCheckFailed(message) {
+  if (!state.guided.open) return;
+  setGuided({ awaitingResult: false, consentError: message });
+  guidedGo(2);
+}
 function guidedRenderActions(step) {
   const result = state.lastResult;
   const terminal = result && (result.verdict === "BLOCK" || result.displayState === "UNREADABLE");
+  const pending = state.guided.pendingCheck;
+  const checking = state.guided.awaitingResult === true;
   const actions = [];
-  if (step === 1) actions.push(guidedAction("Close", "secondary", () => guidedClose()));
-  if (step === 2) actions.push(
-    guidedAction("Review consent", null, () => { if (pendingConsent && !consentDialog.open) { motionStage("consent", false); openModal(consentDialog); } }),
-    guidedAction("Close", "secondary", () => guidedClose()));
+  // No Close here: the header holds the modal's single Close.
+  if (step === 1) {
+    const next = guidedAction("Continue to consent", null, () => checkButton.click());
+    next.disabled = checkButton.disabled;
+    actions.push(next);
+  }
+  if (step === 2) {
+    const confirmLabel = checking ? "Checking…"
+      : pending?.kind === "url" ? `Allow check of ${pending.origin}`
+      : pending?.kind === "sample" ? "Confirm — run synthetic check"
+      : "Confirm";
+    const confirm = guidedAction(confirmLabel, null, () => { void guidedConfirmConsent(); });
+    confirm.disabled = checking || !pending;
+    confirm.setAttribute("aria-busy", String(checking));
+    actions.push(confirm);
+    const back = guidedAction(
+      pending?.kind === "url" ? "Decline — contact nothing" : "Back to choose peer",
+      "secondary", () => guidedDeclineConsent());
+    back.disabled = checking;
+    actions.push(back);
+  }
   if (step === 3 && terminal) actions.push(
-    guidedAction("Rehearse Maya’s synthetic enquiry instead", null, () => {
-      setGuided({ terminal: false, resultId: null }); pickSample("good-peer"); explicitCheck = true; void checkSample();
-    }),
-    guidedAction("Close", "secondary", () => guidedClose()));
+    guidedAction("Rehearse Maya’s synthetic enquiry instead", null,
+      () => requestSampleCheck("good-peer")));
   if (step === 3 && !terminal) actions.push(
-    guidedAction("Review approval", null, () => guidedGo(4)),
-    guidedAction("Close", "secondary", () => guidedClose()));
+    guidedAction("Review approval", null, () => guidedGo(4)));
   if (step === 4) actions.push(
-    guidedAction("Back to verdict", "secondary", () => guidedGo(3)),
-    guidedAction("Close", "secondary", () => guidedClose()));
+    guidedAction("Back to verdict", "secondary", () => guidedGo(3)));
   if (step === 5) actions.push(
-    guidedAction("Done", null, () => { setGuided({ terminal: true, resultId: state.lastResult?.id ?? null }); guidedGo(6); }),
-    guidedAction("Close", "secondary", () => guidedClose()));
+    guidedAction("Done", null, () => { setGuided({ terminal: true, resultId: state.lastResult?.id ?? null }); guidedGo(6); }));
   if (step === 6) actions.push(
-    guidedAction("Restart guided run", null, () => guidedRestart()),
-    guidedAction("Close", "secondary", () => guidedClose()));
+    guidedAction("Restart guided run", null, () => guidedRestart()));
   guidedActions.replaceChildren(...actions);
 }
 function guidedSummaryRows(result) {
   const counts = countsFor(result);
   const box = el("div", "guided-summary-rows");
+  const blocked = result.verdict === "BLOCK" || result.displayState === "UNREADABLE";
   const rows = [
-    [`${counts.reduced} reduced answer${counts.reduced === 1 ? "" : "s"} offered`, "Counter-offer ready — not sent"],
+    [`${counts.reduced} reduced answer${counts.reduced === 1 ? "" : "s"} offered`,
+      blocked ? "Stopped — nothing sent" : "Counter-offer ready — not sent"],
     [`${counts.withheld} withheld`, "Withheld — never sent"],
     [`${counts.exact} exact value${counts.exact === 1 ? "" : "s"} as asked`, "Nothing personal sent"],
   ];
@@ -1151,8 +1386,16 @@ function guidedOnResult(result) {
   updateNegotiationCard(result);
   enterVerdict();
   if (!state.guided.open) return;
+  // Only a check the visitor confirmed on visible step 2 may advance the
+  // modal to Verdict. An unrelated result (chat check_peer, a stale page
+  // check) updates the card but never jumps past Consent; a redirect
+  // re-consent armed before render likewise stays on step 2.
+  if (!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom) return;
   const terminal = result.verdict === "BLOCK" || result.displayState === "UNREADABLE";
-  setGuided({ terminal, resultId: result.id });
+  setGuided({
+    terminal, resultId: result.id,
+    pendingCheck: null, awaitingResult: false, consentError: null,
+  });
   guidedDetailsOpen = false;
   guidedGo(3); // gate passes: this result is the bound one
 }
@@ -1172,16 +1415,60 @@ function guidedGo(step) {
   const result = state.lastResult;
   if (step === 1) {
     panel.replaceChildren(el("h3", null, "Choose peer"),
-      el("p", "note", "No data sent yet · You approve every ask"));
+      el("p", "note", "No data sent yet · You approve every ask · "
+        + "Next step is Consent — nothing is checked until you confirm there."));
     guidedMove(picker, panel); guidedMove(urlInput, panel);
+    urlInput.setAttribute("aria-label", "Agent site URL to rehearse");
     guidedMove($("peer-url-help"), panel); guidedMove(checkButton, panel);
+    checkButton.style.display = "none"; // action bar "Continue to consent" is the one primary
     guidedMove(checkStatus, panel);
   }
   if (step === 2) {
-    panel.replaceChildren(el("h3", null, "Consent"),
-      el("p", null, checkButton.disabled
-        ? "Checking the peer you allowed \u2014 nothing personal sent. The verdict appears here when the check lands."
-        : consentText.textContent || "PeerCheck asks consent before contacting a peer."));
+    // Visible consent surface: exactly what will (and will not) happen,
+    // confirmed by the action below before any check runs.
+    const pending = state.guided.pendingCheck;
+    const checking = state.guided.awaitingResult === true;
+    panel.replaceChildren(el("h3", null, "Consent"));
+    if (state.guided.consentError) {
+      panel.append(el("p", "guided-terminal", state.guided.consentError),
+        el("p", null, "Nothing was sent. Confirm to try again, or go back and choose another peer."));
+    }
+    if (!pending) {
+      panel.append(el("p", null,
+        "Choose a peer first — PeerCheck asks consent here before contacting anything."));
+    } else if (pending.kind === "sample") {
+      const sample = SAMPLES[pending.sample];
+      panel.append(
+        el("p", null, `Check ${sample?.label || pending.sample} — a labelled synthetic sample `
+          + "bundled with this site."),
+        el("p", null, "Confirming fetches only this site's own sample files (same origin) "
+          + "and runs the deterministic checks. No external site is contacted and no "
+          + "personal data is sent."),
+        el("p", "note", "The verdict is next. Proceed/Decline is a separate later step — "
+          + "confirming here releases nothing to any peer."));
+    } else if (pending.redirectFrom) {
+      panel.append(
+        el("p", null, `${pending.redirectFrom} declares its network file on a different origin, `
+          + `${pending.origin}. Nothing was fetched from that origin.`),
+        el("p", null, `Allow PeerCheck to check ${pending.origin} instead? Same limits: `
+          + "agent-manifest.json and network file only, a plain GET, no personal data, no cookies. "
+          + "Redirects are refused: if that site redirects, no other origin is contacted and the check fails closed."),
+        el("p", "note", "Declining leaves the BLOCK verdict standing. Nothing personal is sent either way."));
+    } else {
+      panel.append(
+        el("p", null, `Allow PeerCheck to contact ${pending.origin}?`),
+        el("p", null, "It fetches only that site's agent-manifest.json and network file "
+          + "(a plain GET, no personal data, no cookies). Redirects are refused: if that "
+          + "site redirects, no other origin is contacted and the check fails closed."),
+        el("p", "note", "Declining means 0 requests made. The verdict is next; "
+          + "Proceed/Decline is a separate later step."));
+    }
+    if (checking) {
+      panel.append(el("p", "note",
+        "Checking the peer you allowed — nothing personal sent. "
+        + "The verdict appears when the check lands."));
+      guidedMove(checkStatus, panel);
+    }
   }
   if (step === 3) {
     panel.replaceChildren(el("h3", null, "Verdict"));
@@ -1224,7 +1511,7 @@ function guidedGo(step) {
   updateNegotiationCard(result);
   motionStage(["choose", "consent", "verdict", "approve", "ask", "done"][step - 1],
     step >= 5 ? motionApproved() : false);
-  guidedModal.scrollTop = 0; // keep head + progress visible on phone
+  if (guidedScroll) guidedScroll.scrollTop = 0; // head/progress/actions stay in flow
   // Announce + focus the step heading (screen readers + keyboard users
   // land on the new step, not on a removed control).
   const heading = $("guided-heading");
@@ -1237,22 +1524,30 @@ function guidedGo(step) {
 }
 function guidedOpen(mode = "sample") {
   guidedBuild();
-  setGuided({ open: true, step: 1, mode, terminal: false, resultId: null });
+  guidedReturnFocus = document.activeElement;
+  setGuided({
+    open: true, step: 1, mode, terminal: false, resultId: null,
+    pendingCheck: null, awaitingResult: false, consentError: null,
+  });
+  guidedModal.style.display = "flex"; // flex shell only while open
   openModal(guidedModal);
-  guidedGo(1);
+  guidedGo(1); // always Choose first — Consent is step 2, never skipped
   if (mode === "real-site") { urlInput.focus(); urlInput.select(); }
   else picker.querySelector("input:checked")?.focus();
 }
 function guidedClose() {
   guidedRestoreAll();
   if (guidedStepLive) guidedStepLive.textContent = "";
-  setGuided({ open: false });
+  setGuided({ open: false, pendingCheck: null, awaitingResult: false, consentError: null });
   closeModal(guidedModal, true); // nodes already restored; no exit delay
   updateNegotiationCard();
 }
 function guidedRestart() {
   resetProceed();
-  setGuided({ terminal: false, resultId: null });
+  setGuided({
+    terminal: false, resultId: null,
+    pendingCheck: null, awaitingResult: false, consentError: null,
+  });
   guidedGo(1);
 }
 // Hero CTAs (delegated: lane-1 markup may land before or after this module).
@@ -1260,11 +1555,26 @@ document.addEventListener("click", (event) => {
   if (event.target.closest?.("#guided-start, [data-guided-start]")) guidedOpen("sample");
   else if (event.target.closest?.("#guided-real-site, [data-guided-real-site]")) guidedOpen("real-site");
 });
-// Consent gate drives step 2. Allowing it stays on step 2 (waiting):
-// the previous verdict must never be shown for the new check. The verdict
-// step opens only from guidedOnResult when the new result is bound.
+// Consent gate drives step 2. Guided consent is confirmed on visible
+// step 2 itself, so if the page consent dialog ever opens while guided
+// (legacy path), convert it: close the covering dialog and arm step 2
+// with the same pending origin. The verdict step opens only from
+// guidedOnResult for a step-2-confirmed check.
 new MutationObserver(() => {
-  if (state.guided.open && consentDialog.open) guidedGo(2);
+  if (!state.guided.open || !consentDialog.open) return;
+  const pending = pendingConsent;
+  pendingConsent = null;
+  closeModal(consentDialog, true); // same lifecycle, no covering dialog
+  if (pending) {
+    setGuided({
+      pendingCheck: { kind: "url", typed: pending.typed, origin: pending.origin, redirectFrom: pending.redirectFrom },
+      awaitingResult: false, consentError: null,
+    });
+  }
+  motionStage("consent", false);
+  guidedGo(2);
+  // Modal close restores focus to its opener; guided heading wins after it.
+  window.setTimeout(() => $("guided-heading")?.focus({ preventScroll: true }), 0);
 }).observe(consentDialog, { attributes: true, attributeFilter: ["open"] });
 $("consent-allow").addEventListener("click", () => {
   if (state.guided.open) guidedGo(2);
@@ -1295,9 +1605,13 @@ new MutationObserver(() => {
   crossingCapture.crossed = true;
   motionStage(replied ? "done" : "ask", true);
 }).observe($("agent-app"), { childList: true, subtree: true });
+// Honest cold load: empty ready state, NO auto-run. The hero card shows
+// the picked labelled synthetic sample as ready (no verdict, no counts,
+// no pill selected) until the visitor runs a check — so there is no
+// pre-populated verdict and no UNREADABLE/BLOCK flash or race on load.
+// Maya's 7/5/2/0 appears only from a real result via resultCounts.
 updateNegotiationCard();
-
-
-// Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
-// No focus steal on load — focus moves only on explicit tour/check actions.
-void checkSample();
+updateTrace(-1, "Ready — no check run yet · nothing sent");
+checkStatus.textContent =
+  "Ready — labelled synthetic sample selected. Nothing sent yet; "
+  + "start the guided run or rehearse to see the counter-offer.";

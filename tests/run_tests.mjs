@@ -1576,5 +1576,39 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     !negotiateJs.includes("answers sent") && !negotiateJs.includes("as asked sent"));
 }
 
+
+// --- GUI fixes 2027-01-02: hero/tour, single Close, step-2 consent, ready ---
+{
+  const guiStyles = readText("styles.css");
+  const guiState = readText("state.js");
+  ok("gui: tour below trust strip, hero first, 60-second copy",
+    indexHtml.indexOf('class="intro hero"') < indexHtml.indexOf('class="trust-strip"') &&
+    indexHtml.indexOf('class="trust-strip"') < indexHtml.indexOf('class="hero-story"') &&
+    indexHtml.indexOf('class="hero-story"') < indexHtml.indexOf('id="rehearse"') &&
+    indexHtml.includes("60-second tour") && !indexHtml.includes("45-second") &&
+    guiStyles.includes(".hero-story"));
+  ok("gui: single guided Close, non-obscuring flex shell",
+    (appJs.match(/button\("Close"/g) || []).length === 1 &&
+    !appJs.includes('guidedAction("Close"') &&
+    appJs.includes("guided-scroll") && appJs.includes('position: "static"'));
+  ok("gui: step 2 consent visible before any guided check",
+    appJs.includes("guidedRequestCheck") && appJs.includes("guidedConfirmConsent") &&
+    appJs.includes("Continue to consent") &&
+    appJs.includes("Confirm — run synthetic check") &&
+    guiState.includes("pendingCheck") && guiState.includes("awaitingResult"));
+  ok("gui: guided result cannot jump past consent",
+    appJs.includes("!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom"));
+  ok("gui: honest ready initial state, no auto-run on load",
+    appJs.includes("Ready — no check run yet") &&
+    appJs.includes('"Not checked yet"') &&
+    !/Land mid-rehearsal[\s\S]{0,200}void checkSample\(\)/.test(appJs));
+  ok("gui: vented label removed, withheld chips kept",
+    !appJs.includes('"vented"') && appJs.includes("vented-chips"));
+  ok("gui: remediation preserved (share filter + cross-origin refusal)",
+    guiState.includes("currentShareLists") && guiState.includes("setShareChoice") &&
+    appJs.includes("Redirects are refused") &&
+    readText("_headers").includes("frame-ancestors 'none'"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

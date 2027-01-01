@@ -27,7 +27,16 @@ export const state = {
   // consent: check/proceed/contact gates stay in binding + runtime cards.
   // step: 1 Choose, 2 Consent, 3 Verdict, 4 Approve, 5 Ask, 6 Done.
   // resultId binds a terminal/Done state to the result it belongs to.
-  guided: { open: false, step: 1, mode: null, terminal: false, resultId: null },
+  // pendingCheck is the not-yet-consented check shown on step 2
+  // ({kind:"sample",sample} | {kind:"url",typed,origin,redirectFrom?});
+  // awaitingResult is true only between the visitor confirming step 2 and
+  // that check landing, so an unrelated result can never jump the modal
+  // past the visible consent step. Neither field grants consent by itself:
+  // app.js records check consent only on the explicit step-2 confirm.
+  guided: {
+    open: false, step: 1, mode: null, terminal: false, resultId: null,
+    pendingCheck: null, awaitingResult: false, consentError: null,
+  },
   // Monotonic check sequence: only the latest started check may bind a
   // result. A stale (superseded) check finishing late is discarded.
   checkSeq: 0,
@@ -351,7 +360,11 @@ export function snapshot() {
     fingerprint: result?.fingerprint ?? null,
     checkConsent: state.binding?.checkConsent ?? "not-asked",
     proceedConsent: state.binding?.proceedConsent ?? false,
-    guided: { open: state.guided.open, step: state.guided.step, mode: state.guided.mode },
+    guided: {
+      open: state.guided.open, step: state.guided.step, mode: state.guided.mode,
+      consentPending: !!state.guided.pendingCheck,
+      awaitingResult: state.guided.awaitingResult === true,
+    },
     peerSuppliable: supplyDecision() !== null,
     releasedPeerUrl: supplyDecision(),
     resultId: state.binding?.resultId ?? null,
