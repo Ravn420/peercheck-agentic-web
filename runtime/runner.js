@@ -27,6 +27,35 @@ export function argsToText(args) {
   return JSON.stringify(args);
 }
 
+// PeerCheck outbound allow-list (deterministic, prompt-independent): when the
+// host page supplies ctx.outboundShareFilter {share, withheldFields, withheldValues},
+// strip every withheld field from sly_data and scrub withheld values from the
+// request text before a remote peer call. A field named in sly_data passes
+// only if it is in the visitor's current share list. No filter = unchanged
+// runtime behaviour for other sites.
+export function applyOutboundShareFilter(slyData, requestText, filter) {
+  if (!filter) return { slyData, requestText };
+  const share = new Set(filter.share || []);
+  const withheld = new Set(filter.withheldFields || []);
+  const cleanSly = {};
+  for (const [key, value] of Object.entries(slyData || {})) {
+    if (withheld.has(key)) continue;
+    const fieldName = String(key).replace(/^(visitor_|user_|peer_)/i, "").toLowerCase();
+    if (share.size && !share.has(fieldName) && !share.has(String(key).toLowerCase())) {
+      // Keep non-field runtime keys only when they are not named fields.
+      const looksLikeField = /(_|^)(dob|birth|address|email|phone|name|income|salary|password|card|pin|postcode|suburb|age)/i.test(String(key));
+      if (looksLikeField) continue;
+    }
+    cleanSly[key] = value;
+  }
+  let cleanText = String(requestText || "");
+  for (const value of filter.withheldValues || []) {
+    const needle = String(value || "").trim();
+    if (needle.length >= 2) cleanText = cleanText.split(needle).join("[withheld]");
+  }
+  return { slyData: cleanSly, requestText: cleanText };
+}
+
 export function safeName(s) {
   return s.replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "").slice(0, 60) || "tool";
 }
@@ -600,6 +629,7 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
     const { result, slyData } = await ctx.sandbox.invoke({
       bundleUrl: ctx.codedToolBundleUrl,
       integrity: ctx.codedToolIntegrity,
+      expectedBase: ctx.baseOrigin,
       className: entry.spec.class,
       args,
       permittedSly: permitted,
@@ -689,9 +719,19 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
     }
     // As in neuro-san, the agent that makes the call sets the sly_data rules for it.
     const callerSpec = entry.callerSpec || ctx.network.getAgentSpec(ctx.frontMan);
-    const downstreamSly = filterSlyData(ctx.slyData, allowedDownstreamSly(callerSpec) || []);
+    let downstreamSly = filterSlyData(ctx.slyData, allowedDownstreamSly(callerSpec) || []);
+    let outboundText = requestText;
+    if (ctx.outboundShareFilter) {
+      const filtered = applyOutboundShareFilter(downstreamSly, outboundText, ctx.outboundShareFilter);
+      downstreamSly = filtered.slyData;
+      outboundText = filtered.requestText;
+      ctx.trace.note("outbound_share_filtered", {
+        parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host,
+        slyKeys: Object.keys(downstreamSly),
+      });
+    }
     const request = {
-      user_message: { type: ChatMessageType.HUMAN, text: requestText },
+      user_message: { type: ChatMessageType.HUMAN, text: outboundText },
       sly_data: downstreamSly,
       chat_filter: { chat_filter_type: "MINIMAL" },
     };

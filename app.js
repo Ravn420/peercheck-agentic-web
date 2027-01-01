@@ -13,6 +13,7 @@ import { classifyTargetUrl } from "./peer-fetch.js";
 import {
   state, recordResult, recordCheckConsent, consentFor,
   recordProceedConsent, clearProceedConsent, clearStoredPeerLink,
+  currentShareLists, setShareChoice,
 } from "./state.js";
 
 const PARTNER_ORIGIN = "https://peercheck-rental-partner.pages.dev";
@@ -24,6 +25,11 @@ const VERDICT_META = {
   BLOCK: { icon: "⬣", checkpoint: "SEALED", eyebrow: "⬣ NO DATA SENT · RUNTIME NEVER LOADED", ringSub: "SEALED · NO DATA SENT" },
 };
 const SAMPLE_ICONS = { "good-peer": "◐", "broken-peer": "⬣", "hostile-peer": "⬣" };
+const SAMPLE_OUTCOMES = {
+  "good-peer": "ALLOW-LESS · share reduced answers",
+  "broken-peer": "UNREADABLE · explainable failure",
+  "hostile-peer": "BLOCK · nothing sent",
+};
 
 const consentLog = []; // requests this page made, in plain English
 const logConsent = (entry) => consentLog.push(entry);
@@ -56,10 +62,55 @@ const button = (label, className, onClick) => {
   if (onClick) node.addEventListener("click", onClick);
   return node;
 };
+const modalReturnFocus = new WeakMap();
+const modalTriggers = document.querySelectorAll("[data-modal-target]");
+const modalDialogs = document.querySelectorAll("dialog.modal-dialog");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const MODAL_CLOSE_MS = 180;
+const openModal = (dialog) => {
+  if (!dialog || dialog.open) return;
+  modalReturnFocus.set(dialog, document.activeElement);
+  dialog.classList.remove("is-closing");
+  dialog.showModal();
+  const initialFocus = dialog.querySelector("[autofocus]") || dialog.querySelector("[data-modal-close]") || dialog.querySelector("button, a[href], input, select, textarea");
+  initialFocus?.focus({ preventScroll: true });
+};
+const closeModal = (dialog) => {
+  if (!dialog?.open || dialog.classList.contains("is-closing")) return;
+  dialog.classList.add("is-closing");
+  const delay = reducedMotion.matches ? 0 : MODAL_CLOSE_MS;
+  window.setTimeout(() => {
+    dialog.classList.remove("is-closing");
+    if (dialog.open) dialog.close();
+  }, delay);
+};
+for (const trigger of modalTriggers) {
+  trigger.addEventListener("click", () => openModal($(trigger.dataset.modalTarget)));
+}
+for (const dialog of modalDialogs) {
+  dialog.addEventListener("close", () => {
+    const previous = modalReturnFocus.get(dialog);
+    if (previous && document.contains(previous) && !previous.matches(":disabled")) previous.focus();
+    else if (dialog.dataset.focusFallback) $(dialog.dataset.focusFallback)?.focus();
+    modalReturnFocus.delete(dialog);
+    dialog.classList.remove("is-closing");
+  });
+}
+for (const dialog of document.querySelectorAll("dialog.utility-dialog")) {
+  dialog.querySelector("[data-modal-close]")?.addEventListener("click", () => closeModal(dialog));
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeModal(dialog);
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) closeModal(dialog);
+  });
+}
 /** Empty mount point appended to the verdict box; sub-renders fill it by id. */
 const mount = (id) => {
   const box = el("div", null);
   box.id = id;
+  if (id === "proceed-box") box.tabIndex = -1;
   verdictBox.append(box);
   return box;
 };
@@ -72,7 +123,6 @@ const table = (className, rows) => {
   }
   return node;
 };
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const scrollTo = (node, block = "start") => {
   node?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block });
 };
@@ -133,7 +183,8 @@ for (const [id, sample] of Object.entries(SAMPLES)) {
     if (!suppressAutoCheck) { explicitCheck = true; void checkSample(); } // same-origin synthetic: no consent needed
   });
   const text = el("span", "sample-text");
-  text.append(el("strong", null, sample.label), el("span", "sample-blurb", sample.blurb));
+  text.append(el("strong", null, sample.label), el("span", "sample-blurb", sample.blurb),
+    el("span", "sample-outcome", SAMPLE_OUTCOMES[id] || "Outcome shown after rehearsal"));
   label.append(radio,
     decorative("span", `sample-icon sample-icon-${id}`, SAMPLE_ICONS[id] || "●"),
     text, decorative("span", "sample-chevron", "›"));
@@ -161,6 +212,8 @@ function setBusy(busy, message) {
   checkButton.setAttribute("aria-busy", String(busy));
   verdictBox.setAttribute("aria-busy", String(busy));
   for (const id of ["tour-1", "tour-2", "tour-3"]) $(id).disabled = busy;
+  for (const radio of sampleRadios.values()) radio.disabled = busy;
+  urlInput.disabled = busy;
   checkStatus.textContent = message || "";
 }
 
@@ -176,16 +229,14 @@ function showMessage(message) {
   animateIn(box);
 }
 
-/** Current share/withhold lists after the visitor's toggles. */
-function currentShareLists(result) {
-  const share = [], withheld = [];
-  for (const field of result.share) {
-    if (state.shareChoices[field] === false) withheld.push({ field, counter: null, byVisitor: true });
-    else share.push(field);
-  }
-  for (const entry of result.withheld) withheld.push(entry);
-  return { share, withheld };
-}
+/** Current share/withhold lists after the visitor's toggles (state.js owns
+ *  the single definition shared by receipt, snapshot and outbound filter). */
+const listsFor = (result) => (result === state.lastResult ? currentShareLists(state) : {
+  share: (result.share || []).filter((f) => state.shareChoices[f] !== false),
+  withheld: [...(result.withheld || []),
+    ...(result.share || []).filter((f) => state.shareChoices[f] === false)
+      .map((field) => ({ field, counter: null, byVisitor: true }))],
+});
 
 // --- Verdict rendering ----------------------------------------------------------
 /**
@@ -222,6 +273,13 @@ function render(result, { focusHeading = false } = {}) {
     label: result.label,
     summary: `${result.verdict}. ${counts ? counts + ". " : ""}Details below.`,
     extra: (hero) => {
+      const privateCount = result.withheld.filter((entry) => !entry.counter).length + result.blocked.length;
+      const decision = result.verdict === "ALLOW-LESS"
+        ? `Share less than requested. ${result.share.length} reduced answer${result.share.length === 1 ? "" : "s"} offered; ${privateCount} request${privateCount === 1 ? " stays" : "s stay"} private.`
+        : result.verdict === "BLOCK"
+          ? "Do not continue. Nothing will be sent to this peer."
+          : "Only coarse details are requested. Review the offer, then choose whether to proceed.";
+      hero.append(el("p", "decision-summary", decision));
       if (counts) hero.append(el("p", "counts-line", counts));
       if (result.synthetic) hero.append(el("p", "synthetic-label", "Synthetic sample — nothing outside this site contacted yet"));
       hero.append(el("p", "verdict-explanation", result.explanation));
@@ -328,9 +386,7 @@ function renderToggles(result) {
     box.type = "checkbox";
     box.checked = state.shareChoices[field] !== false;
     box.addEventListener("change", () => {
-      state.shareChoices[field] = box.checked;
-      resetProceed(); // share list changed: proceed must be re-consented
-      const lists = currentShareLists(result); // computed once, shared by all three re-renders
+      const lists = setShareChoice(field, box.checked); // revokes proceed consent
       renderReceipt(result, lists);
       renderOfferSlip(result, lists);
       renderProceed(result, lists);
@@ -369,7 +425,7 @@ function renderFindings(result) {
   verdictBox.append(details);
 }
 
-function renderReceipt(result, lists = currentShareLists(result)) {
+function renderReceipt(result, lists = listsFor(result)) {
   const receiptBox = $("receipt");
   if (!receiptBox) return;
   const { share, withheld } = lists;
@@ -420,7 +476,7 @@ function renderProceed(result, lists = null) {
     return;
   }
   if (state.binding?.proceedConsent && state.binding.resultId === result.id) {
-    const { share } = lists || currentShareLists(result);
+    const { share } = lists || listsFor(result);
     proceedBox.append(el("p", "approval-heading", "Approved — peer released to the pilot"), el("p", null,
       `Peer released to the pilot for one bounded, read-only exchange. Share list: ${shareListText(share)}. ` +
       "Now ask in the chat below, for example: “Call the peer once and ask what it offers.” The runtime will still show its own contact consent card."));
@@ -436,14 +492,14 @@ function renderProceed(result, lists = null) {
   const bar = el("div", "proceed-bar");
   bar.append(
     button("Proceed — with reduced answers only…", "proceed-button", () => {
-      const { share, withheld } = lists || currentShareLists(result);
+      const { share, withheld } = lists || listsFor(result);
       proceedText.textContent =
         `Release ${result.label} to the pilot agent for one short, read-only question? ` +
         `Share list: ${shareListText(share)}. ` +
         `Withheld: ${withheld.length ? labelList(withheld.map((w) => w.field)) : "nothing"}. ` +
         `Checked files fingerprint: ${result.fingerprint}. Files could change between check and call; ` +
         "the pilot sends no exact fields, keys or payment details, and the peer's reply is treated as untrusted data.";
-      proceedDialog.showModal();
+      openModal(proceedDialog);
     }),
     button("Decline — send nothing", "secondary decline-button", () => {
       resetProceed();
@@ -456,27 +512,33 @@ function renderProceed(result, lists = null) {
 }
 
 // --- Running checks ---------------------------------------------------------------
+let sampleCheckToken = 0; // F-07: only the newest sample check may commit
 const withWatchdog = (promise, ms = 25000) => Promise.race([
   promise,
   new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${Math.round(ms / 1000)} seconds`)), ms)),
 ]);
 
 async function checkSample({ focusHeading = false } = {}) {
+  const sampleId = state.pickedSample; // captured: a later pick cannot rebind this run
+  const runToken = ++sampleCheckToken;
+  const isStale = () => runToken !== sampleCheckToken || state.pickedSample !== sampleId;
   updateTrace(0, "Discovering synthetic peer");
-  setBusy(true, "Fetching the bundled sample from this site and running deterministic checks…");
+  setBusy(true, "Fetching the bundled sample from this site and running deterministic checks\u2026");
   try {
     updateTrace(1, "Inspecting published capabilities");
-    const run = await withWatchdog(runSampleCheck(state.pickedSample));
-    if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); updateTrace(-1, "Could not complete — nothing sent"); setBusy(false, ""); return; }
+    const run = await withWatchdog(runSampleCheck(sampleId));
+    if (isStale()) return; // superseded while in flight: discard, never render/bind
+    if (!run.ok) { showMessage(`Sample check could not run: ${run.reason}`); updateTrace(-1, "Could not complete \u2014 nothing sent"); setBusy(false, ""); return; }
     updateTrace(2, "Analyzing the request");
-    logConsent(`synthetic sample rehearsed same-origin (${state.pickedSample}); 0 external requests`);
-    recordResult(run.result, { peerUrl: run.peerUrl, sample: state.pickedSample, origin: run.result.origin, checkConsent: "sample" });
+    logConsent(`synthetic sample rehearsed same-origin (${sampleId}); 0 external requests`);
+    recordResult(run.result, { peerUrl: run.peerUrl, sample: sampleId, origin: run.result.origin, checkConsent: "sample" });
     clearStoredPeerLink();
     render(run.result, { focusHeading });
     setBusy(false, `Checked ${run.result.label}: ${run.result.verdict}. Nothing outside this site was contacted.`);
   } catch (error) {
+    if (isStale()) return;
     showMessage(`Sample check failed unexpectedly: ${error.message}. No verdict was produced, so nothing can be supplied to the pilot.`);
-    updateTrace(-1, "Could not complete — nothing sent");
+    updateTrace(-1, "Could not complete \u2014 nothing sent");
     setBusy(false, "");
   }
 }
@@ -497,15 +559,16 @@ async function checkTyped(typed, origin) {
     clearStoredPeerLink();
     render(run.result);
     if (run.needsReconsent) {
-      // Redirect / cross-origin network file: content was discarded. Offer
-      // fresh consent for the new origin; declining leaves the BLOCK verdict.
+      // Cross-origin network file (redirects are refused at fetch): nothing
+      // was fetched from the other origin. Offer fresh consent for it;
+      // declining leaves the BLOCK verdict.
       pendingConsent = { typed: run.needsReconsent.url, origin: run.needsReconsent.origin, redirectFrom: origin };
       consentText.textContent =
-        `${origin} redirected the check to a different origin, ${run.needsReconsent.origin}. ` +
-        "The redirected content was discarded unread. Allow PeerCheck to check that new origin instead " +
+        `${origin} declares its network file on a different origin, ${run.needsReconsent.origin}. ` +
+        "Nothing was fetched from that origin. Allow PeerCheck to check that origin instead " +
         "(same limits: agent-manifest.json and network file only, no personal data)?";
-      setBusy(false, `Redirected to ${run.needsReconsent.origin}; content discarded pending your consent.`);
-      consentDialog.showModal();
+      setBusy(false, `Network file on ${run.needsReconsent.origin}; nothing fetched there pending your consent.`);
+      openModal(consentDialog);
       return;
     }
     setBusy(false, `Checked ${origin}: ${run.result.verdict}. Origins contacted: ${run.result.originsContacted.join(", ")}.`);
@@ -538,10 +601,9 @@ checkButton.addEventListener("click", () => {
   pendingConsent = { typed, origin: classified.origin };
   consentText.textContent =
     `PeerCheck would contact ${classified.origin} and fetch only its agent-manifest.json and network file ` +
-    "(a plain GET, no personal data, no cookies). Note: if that site redirects, the one request could reach " +
-    "another origin before PeerCheck can stop it; PeerCheck discards redirected content and asks you again " +
-    "before using it. Declining means 0 requests made.";
-  consentDialog.showModal();
+    "(a plain GET, no personal data, no cookies). Redirects are refused: if that site redirects, no other " +
+    "origin is contacted and the check fails closed. Declining means 0 requests made.";
+  openModal(consentDialog);
 });
 
 // --- Dialogs: consent, proceed, partner -------------------------------------------
@@ -549,7 +611,7 @@ checkButton.addEventListener("click", () => {
 const takePending = (dialog, get, clear) => {
   const pending = get();
   clear();
-  dialog.close();
+  closeModal(dialog);
   return pending;
 };
 const takeConsent = () => takePending(consentDialog, () => pendingConsent, () => { pendingConsent = null; });
@@ -567,18 +629,25 @@ $("consent-decline").addEventListener("click", () => {
   resetProceed();
   logConsent("declined before fetch; 0 requests made");
   showMessage(pending?.redirectFrom
-    ? `Declined. The redirected content from ${pending.origin} stays discarded and the BLOCK verdict stands.`
+    ? `Declined. Nothing was fetched from ${pending.origin} and the BLOCK verdict stands.`
     : "Declined. 0 requests made.");
   setBusy(false, "Declined — 0 requests made.");
 });
-consentDialog.addEventListener("cancel", () => { pendingConsent = null; });
+consentDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  $("consent-decline").click();
+});
 for (const [dialog, onDismiss] of [
   [proceedDialog, () => setBusy(false, "Not proceeding. The peer has not been released to the pilot.")],
   [$("partner-dialog"), () => { pendingPartnerUrl = null; setBusy(false, "Partner handoff declined. Nothing was sent."); }],
 ]) {
-  dialog.addEventListener("cancel", onDismiss);
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeModal(dialog);
+    onDismiss();
+  });
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) { dialog.close(); onDismiss(); } // backdrop click = decline
+    if (event.target === dialog) { closeModal(dialog); onDismiss(); } // backdrop click = decline
   });
 }
 consentDialog.addEventListener("click", (event) => {
@@ -586,7 +655,7 @@ consentDialog.addEventListener("click", (event) => {
 });
 
 $("proceed-allow").addEventListener("click", () => {
-  proceedDialog.close();
+  closeModal(proceedDialog);
   const result = state.lastResult;
   if (result && recordProceedConsent(result.id, true)) {
     clearStoredPeerLink(); // force the runtime through supplyPeer + its consent card
@@ -596,7 +665,7 @@ $("proceed-allow").addEventListener("click", () => {
   }
 });
 $("proceed-decline").addEventListener("click", () => {
-  proceedDialog.close();
+  closeModal(proceedDialog);
   resetProceed();
   if (state.lastResult) renderProceed(state.lastResult);
   setBusy(false, "Not proceeding. The peer has not been released to the pilot.");
@@ -705,7 +774,7 @@ function renderPersona(result) {
 // handoff reuse it instead of rebuilding (buildOffer walks every ask).
 let offerCache = { key: null, offer: null };
 function currentOffer(result, lists = null) {
-  const { share } = lists || currentShareLists(result);
+  const { share } = lists || listsFor(result);
   const key = `${result.id}|${share.join(",")}`;
   if (offerCache.key === key) return offerCache.offer;
   const offer = buildOffer(result, {
@@ -781,7 +850,7 @@ function openPartnerDialog(result) {
     offer.offers.map((o) => `${o.offered_label}: ${o.value || "(label only)"}`).join("; ") +
     `. Withheld fields are named in the slip but carry no values. The handoff is unauthenticated and ` +
     `synthetic; opening the tab discloses your IP/browser to that origin, as any link does.`;
-  $("partner-dialog").showModal();
+  openModal($("partner-dialog"));
 }
 
 // --- Judge tour (3 stops, real controls) + land mid-rehearsal -------------------------

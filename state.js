@@ -88,6 +88,34 @@ export function clearProceedConsent() {
 }
 
 /**
+ * The visitor's current share/withhold lists for the bound result: the
+ * checker's offer filtered by the live toggles in state.shareChoices.
+ * Deselected fields move to withheld (byVisitor) instead of vanishing, so
+ * every surface — receipt, snapshot, site actions, outbound peer call —
+ * shows one consistent list. Pure: pass state explicitly for tests.
+ */
+export function currentShareLists(currentState = state) {
+  const result = currentState.lastResult;
+  if (!result) return { share: [], withheld: [] };
+  const share = [], withheld = [];
+  for (const field of result.share || []) {
+    if (currentState.shareChoices?.[field] === false) withheld.push({ field, counter: null, byVisitor: true });
+    else share.push(field);
+  }
+  for (const entry of result.withheld || []) withheld.push(entry);
+  return { share, withheld };
+}
+
+/** Record one visitor toggle. Revokes proceed consent: the released share
+ *  list changed, so the old approval no longer covers it. */
+export function setShareChoice(field, shareIt) {
+  state.shareChoices[field] = shareIt === true;
+  clearProceedConsent();
+  clearStoredPeerLink();
+  return currentShareLists(state);
+}
+
+/**
  * The link-slot gate, as a pure decision so tests can drive it directly.
  * Returns the peer URL to supply to the runtime, or null. BLOCK, declined,
  * unknown, stale and unconsented states all return null: the model cannot
@@ -108,6 +136,7 @@ export function supplyDecision(currentState = state, reference = "peer_under_tes
 
 export function snapshot() {
   const result = state.lastResult;
+  const lists = currentShareLists(state);
   return {
     site: "PeerCheck",
     purpose: "Consent rehearsal and least-privilege negotiation before calling another agent site. Deterministic code decides ALLOW, ALLOW-LESS or BLOCK; the model only explains.",
@@ -117,8 +146,8 @@ export function snapshot() {
     lastVerdict: result?.verdict ?? null,
     lastPeer: result?.sample || result?.peerUrl || null,
     asks: result?.asks ?? [],
-    share: result?.share ?? [],
-    withheld: result?.withheld ?? [],
+    share: lists.share,
+    withheld: lists.withheld,
     blocked: result?.blocked ?? [],
     fingerprint: result?.fingerprint ?? null,
     checkConsent: state.binding?.checkConsent ?? "not-asked",

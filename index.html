@@ -21,12 +21,17 @@
     <header>
       <p class="brand"><span class="brand-mark" aria-hidden="true">◐</span><span>PeerCheck<small>THE COUNTER-OFFER LAYER FOR AGENT SITES</small></span></p>
       <p class="sealed-pill"><span aria-hidden="true">◐</span> ALLOW-LESS FIRST</p>
-      <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <a href="#assistant">Ask PeerCheck</a> <a href="#how">How it works</a> <a href="#kit">Kit &amp; docs</a></nav>
+      <nav aria-label="Main"><a href="#rehearse">Rehearse</a> <button type="button" class="nav-modal-trigger" data-modal-target="assistant">Ask PeerCheck</button> <button type="button" class="nav-modal-trigger" data-modal-target="how">How it works</button> <a href="#kit">Kit &amp; docs</a></nav>
     </header>
     <main>
       <section class="intro">
         <p class="eyebrow">REHEARSE IT. SHARE LESS. NOT YES. NOT NO. LESS.</p>
         <h1>Practice saying no to an agent.</h1>
+        <div class="quick-actions" aria-label="Quick actions">
+          <a class="quick-action quick-action-primary" href="#rehearse"><span class="quick-action-icon" aria-hidden="true">◐</span><span><strong>Rehearse an ask</strong><small>See what would be shared before it moves.</small></span></a>
+          <button type="button" class="quick-action" data-modal-target="agent-details"><span class="quick-action-icon" aria-hidden="true">⌘</span><span><strong>Inspect the network</strong><small>Manifest, runtime, and interoperability details.</small></span></button>
+          <button type="button" class="quick-action" data-modal-target="assistant"><span class="quick-action-icon" aria-hidden="true">✦</span><span><strong>Ask for help</strong><small>Understand a result without changing it.</small></span></button>
+        </div>
         <div class="tour" aria-label="Judge tour, three stops">
           <p class="tour-title">45-second tour</p>
           <button type="button" id="demo-button" class="demo-button">Try the 60-second demo</button>
@@ -67,8 +72,8 @@
         <button id="check-button" type="button">2. Rehearse before sharing</button>
         <p id="check-status" role="status" aria-live="polite"></p>
         <p id="verdict-summary" class="sr-only" aria-live="polite"></p>
-        <section id="agent-trace" class="agent-trace" aria-labelledby="agent-trace-heading" aria-live="polite">
-          <div class="trace-head"><div><p class="eyebrow">◌ AGENT ACTIVITY</p><h3 id="agent-trace-heading">What PeerCheck is doing</h3></div><span id="trace-status" class="trace-status">Ready</span></div>
+        <section id="agent-trace" class="agent-trace" aria-labelledby="agent-trace-heading">
+          <div class="trace-head"><div><p class="eyebrow">\u25cc AGENT ACTIVITY</p><h3 id="agent-trace-heading">What PeerCheck is doing</h3></div><span id="trace-status" class="trace-status" role="status" aria-live="polite">Ready</span></div>
           <div class="flow-viz" aria-hidden="true">
             <div class="flow-node flow-you"><span class="flow-icon">◉</span><span>You</span></div>
             <div class="flow-beam"><span class="flow-fill"></span><span class="flow-packet"></span><span class="flow-packet flow-packet-back"></span></div>
@@ -84,7 +89,8 @@
         <div id="verdict" hidden aria-label="Rehearsal result"></div>
       </section>
 
-      <section id="agent-details" class="agent-details" aria-labelledby="agent-details-heading">
+      <dialog id="agent-details" class="modal-dialog utility-dialog agent-details" aria-labelledby="agent-details-heading">
+        <button type="button" class="modal-close" data-modal-close aria-label="Close network details">×</button>
         <p class="eyebrow">◌ NETWORK MANIFEST</p>
         <h2 id="agent-details-heading">Agent details &amp; interoperability</h2>
         <p>PeerCheck is a static, browser-local agent site. Other agents can read the published manifest and network files, while the page keeps peer contact behind deterministic checks and human approval.</p>
@@ -96,9 +102,10 @@
           </div>
           <p class="note">Interoperability wording: the published artifacts use the Agentic Web manifest/network shape and declare read-only actions. A public MCP facade is not claimed; this static bundle exposes browser-local runtime actions instead.</p>
         </details>
-      </section>
+      </dialog>
 
-      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <dialog id="assistant" class="modal-dialog utility-dialog assistant" aria-labelledby="assistant-heading">
+        <button type="button" class="modal-close" data-modal-close aria-label="Close PeerCheck assistant">×</button>
         <p class="eyebrow">● PEERCHECK ASSISTANT</p>
         <h2 id="assistant-heading">Ask PeerCheck</h2>
         <p>Chat with the agent crew. The deterministic verdict above is decided by code; a model may explain it
@@ -137,9 +144,10 @@
           </div>
           <div data-ns-slot="settings"></div>
         </div>
-      </section>
+      </dialog>
 
-      <section id="how" aria-labelledby="how-heading">
+      <dialog id="how" class="modal-dialog utility-dialog how-dialog" aria-labelledby="how-heading">
+        <button type="button" class="modal-close" data-modal-close aria-label="Close how it works">×</button>
         <p class="eyebrow">THE LESS LADDER</p>
         <h2 id="how-heading">How the counter-offer works</h2>
         <ol>
@@ -168,7 +176,7 @@
            one&rsquo;s compliance and gives no legal advice. Renters feel the pain; builders ship the fix — the
            negotiation module, test vectors and counter-offer schema are open (Apache-2.0) in the
            <a href="ADOPTING.md">adopting guide</a>, and adoption today is none claimed.</p>
-      </section>
+      </dialog>
     </main>
     <footer id="kit">
       <p><strong>Kit &amp; docs for builders:</strong></p>
@@ -183,7 +191,7 @@
       (there is none).</p>
     </footer>
 
-    <dialog id="consent-dialog" aria-labelledby="consent-heading" aria-describedby="consent-text">
+    <dialog id="consent-dialog" class="modal-dialog workflow-dialog" data-focus-fallback="rehearse" aria-labelledby="consent-heading" aria-describedby="consent-text">
       <p class="eyebrow">◐ CONSENT BEFORE CONTACT</p>
       <h2 id="consent-heading">Contact this peer?</h2>
       <p id="consent-text"></p>
@@ -194,7 +202,7 @@
       <p class="note">Esc or clicking outside closes this — same as declining. Nothing is sent.</p>
     </dialog>
 
-    <dialog id="proceed-dialog" aria-labelledby="proceed-heading" aria-describedby="proceed-text">
+    <dialog id="proceed-dialog" class="modal-dialog workflow-dialog" data-focus-fallback="proceed-box" aria-labelledby="proceed-heading" aria-describedby="proceed-text">
       <p class="eyebrow">◐ PROCEED</p>
       <h2 id="proceed-heading">Call this peer once?</h2>
       <p id="proceed-text"></p>
@@ -205,7 +213,7 @@
       <p class="note">Esc or clicking outside closes this — same as declining. Nothing is sent.</p>
     </dialog>
 
-    <dialog id="partner-dialog" aria-labelledby="partner-heading" aria-describedby="partner-text">
+    <dialog id="partner-dialog" class="modal-dialog workflow-dialog" aria-labelledby="partner-heading" aria-describedby="partner-text">
       <p class="eyebrow">◐ SYNTHETIC PARTNER HANDOFF</p>
       <h2 id="partner-heading">Send the offer slip to our synthetic partner?</h2>
       <p id="partner-text"></p>

@@ -35,6 +35,27 @@ export function resolveUrl(base, path) {
   return base.replace(/\/$/, "") + (path.startsWith("/") ? path : "/" + path);
 }
 
+// Artifacts declared by a peer must stay on the exact origin the visitor
+// approved. Redirect rejection in fetchArtifact is separate: it cannot stop
+// an untrusted manifest from naming another origin directly.
+export function assertPeerArtifactUrl(url, peerBase, label = "peer artifact") {
+  let target;
+  let peerOrigin;
+  try {
+    target = new URL(url, peerBase);
+    peerOrigin = new URL(peerBase).origin;
+  } catch {
+    throw new Error(`${label} URL is invalid; refusing to fetch it.`);
+  }
+  if (!["http:", "https:"].includes(target.protocol) || target.username || target.password) {
+    throw new Error(`${label} URL must be a credential-free HTTP(S) URL.`);
+  }
+  if (target.origin !== peerOrigin) {
+    throw new Error(`${label} origin ${target.origin} differs from approved peer origin ${peerOrigin}; refusing to contact it.`);
+  }
+  return target.href;
+}
+
 // Caches compiled peer sessions and enforces cycle + depth limits across hops.
 export class RemoteRegistry {
   constructor({ maxDepth = 5, trace } = {}) {

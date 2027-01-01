@@ -10,11 +10,14 @@
 import { explainVerdict, SAMPLES } from "./checker.js";
 import { runSampleCheck, runUrlCheck } from "./check-runner.js";
 import { classifyTargetUrl } from "./peer-fetch.js";
-import { state, snapshot, recordResult, consentFor, clearStoredPeerLink } from "./state.js";
+import { state, snapshot, recordResult, consentFor, clearStoredPeerLink, currentShareLists } from "./state.js";
 
 /** Compact, capped result for tool output: peer text stays data, never markup. */
 export function summariseResult(result) {
   if (!result) return { ok: false, reason: "No check has run yet." };
+  // Agent-facing share/withheld reflect the visitor's live toggles for the
+  // bound result, not the checker's original offer.
+  const lists = result === state.lastResult ? currentShareLists(state) : { share: result.share, withheld: result.withheld };
   return {
     ok: true,
     verdict: result.verdict,
@@ -23,8 +26,8 @@ export function summariseResult(result) {
     sample: result.sample,
     peer: result.peerUrl,
     asks: result.asks,
-    share: result.share,
-    withheld: result.withheld,
+    share: lists.share,
+    withheld: lists.withheld,
     blocked: result.blocked,
     findings: result.findings.map((f) => ({ id: f.id, status: f.status, evidence: f.evidence, fix: f.fix })),
     fingerprint: result.fingerprint,
@@ -79,7 +82,7 @@ export async function checkPeerAction(args = {}, options = {}) {
       { peerUrl: run.peerUrl, origin: run.origin, checkConsent: "allowed" });
     if (run.needsReconsent) {
       summary.needsReconsent = run.needsReconsent;
-      summary.nextStep = `The peer redirected to ${run.needsReconsent.origin}; that content was discarded. The visitor must consent to the new origin on the page before any re-check.`;
+      summary.nextStep = `The peer declares its network file on ${run.needsReconsent.origin}; nothing was fetched from that origin. The visitor must consent to that origin on the page before any re-check.`;
     }
     return summary;
   }

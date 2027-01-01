@@ -9,7 +9,7 @@ import { AgentNetwork, validateNetwork, parseExternalAgent, redactSlyData, ChatM
 import { LlmClient } from "./llm.js";
 import { ToolSandbox } from "./sandbox.js";
 import { TraceBus } from "./trace.js";
-import { fetchArtifact, fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
+import { assertPeerArtifactUrl, fetchArtifact, fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
 import { DeadlineClock, runAgent, toolFailure } from "./runner.js";
 import { McpClient } from "./mcp.js";
 import { fallbackModel, normalizeModelName } from "./model.js";
@@ -247,7 +247,7 @@ export class Engine {
   }
 
   async _compile(base, manifest, entry, { isTop = false } = {}) {
-    const hoconUrl = resolveUrl(base, entry.hocon);
+    const hoconUrl = assertPeerArtifactUrl(resolveUrl(base, entry.hocon), base, "network file");
     const text = await fetchText(hoconUrl);
     const config = parseHocon(text);
     const publishedLinks = await this._loadPublishedLinks(base, entry.name || entry.hocon);
@@ -260,7 +260,9 @@ export class Engine {
     if (validation.errors && validation.errors.length) {
       throw new Error(`Network '${network.name}' (${hostOf(base)}) failed validation: ${validation.errors.join("; ")}`);
     }
-    const bundleUrl = manifest.coded_tools?.bundle ? resolveUrl(base, manifest.coded_tools.bundle) : null;
+    const bundleUrl = manifest.coded_tools?.bundle
+      ? assertPeerArtifactUrl(resolveUrl(base, manifest.coded_tools.bundle), base, "coded-tool bundle")
+      : null;
     const integrity = manifest.coded_tools?.integrity || null; // optional SRI digest
     // LLM routing boundary. The top site chooses the active router. Peer manifests
     // contribute network definitions only and can never redirect execution or keys.
@@ -300,7 +302,8 @@ export class Engine {
 
   async _loadPublishedLinks(base, networkName) {
     try {
-      const resp = await fetchArtifact(resolveUrl(base, "/links.json"), { cache: "no-store" });
+      const linksUrl = assertPeerArtifactUrl(resolveUrl(base, "/links.json"), base, "links.json");
+      const resp = await fetchArtifact(linksUrl, { cache: "no-store" });
       if (!resp.ok) return {};
       const doc = await resp.json();
       return doc?.networks?.[networkName] || {};
@@ -434,6 +437,9 @@ export class Engine {
       trace: this.trace,
       slyData,
       composition,
+      // PeerCheck host hook: deterministic outbound allow-list for remote
+      // peer calls (visitor's current share list). Null on other sites.
+      outboundShareFilter: typeof this.outboundShareFilter === "function" ? this.outboundShareFilter() : (this.outboundShareFilter || null),
       // Prior conversation turns ([{role,content}]), only for the top front-man.
       history: history || [],
       turnControl: turnControl || null,

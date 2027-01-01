@@ -5,6 +5,7 @@
 // brokers requests to it. The worker is where untrusted tool code actually runs.
 
 import { trustedScriptUrl } from "./trusted-types.js";
+import { assertPeerArtifactUrl } from "./remote.js";
 
 export class ToolSandbox {
   constructor({ workerUrl, trace }) {
@@ -20,20 +21,22 @@ export class ToolSandbox {
   // network). If the publishing manifest declares a Subresource-Integrity digest
   // (`coded_tools.integrity`, e.g. "sha384-…"), verify it and fail closed on
   // mismatch — so a tampered or swapped peer bundle never runs.
-  async _bundleSource(url, integrity) {
+  async _bundleSource(url, integrity, expectedBase) {
     if (!url) throw new Error("coded tool requested but no bundle URL is configured");
-    const cacheKey = integrity ? `${url}#${integrity}` : url;
+    if (!expectedBase) throw new Error("coded tool bundle has no approved peer origin; refusing to fetch it");
+    const safeUrl = assertPeerArtifactUrl(url, expectedBase, "coded-tool bundle");
+    const cacheKey = integrity ? `${safeUrl}#${integrity}` : safeUrl;
     if (this.bundles.has(cacheKey)) return this.bundles.get(cacheKey);
-    const requestedOrigin = new URL(url).origin;
-    const resp = await fetch(url, { credentials: "omit", redirect: "error" });
-    const finalUrl = resp.url || url;
+    const requestedOrigin = new URL(expectedBase).origin;
+    const resp = await fetch(safeUrl, { credentials: "omit", redirect: "error" });
+    const finalUrl = resp.url || safeUrl;
     if (new URL(finalUrl).origin !== requestedOrigin) {
-      throw new Error(`cross-origin redirect refused for coded-tool bundle ${url}`);
+      throw new Error(`cross-origin redirect refused for coded-tool bundle ${safeUrl}`);
     }
-    if (!resp.ok) throw new Error(`failed to fetch coded-tool bundle ${url}: ${resp.status}`);
+    if (!resp.ok) throw new Error(`failed to fetch coded-tool bundle ${safeUrl}: ${resp.status}`);
     const code = await resp.text();
-    assertNoExternalImports(code, url);
-    if (integrity) await verifyIntegrity(code, integrity, url);
+    assertNoExternalImports(code, safeUrl);
+    if (integrity) await verifyIntegrity(code, integrity, safeUrl);
     this.bundles.set(cacheKey, code);
     return code;
   }
@@ -68,7 +71,7 @@ export class ToolSandbox {
   }
 
   // Runs a coded tool. `permittedSly` is the allow-filtered sly_data slice.
-  async invoke({ bundleUrl, integrity, className, args, permittedSly, origin, parentSpan, timeoutMs = 15000, onProgress }) {
+  async invoke({ bundleUrl, integrity, expectedBase, className, args, permittedSly, origin, parentSpan, timeoutMs = 15000, onProgress }) {
     this._ensure();
     const id = ++this.seq;
     const span = this.trace?.start("tool_call", {
@@ -79,7 +82,7 @@ export class ToolSandbox {
       args,
     });
     try {
-      const bundleCode = await this._bundleSource(bundleUrl, integrity);
+      const bundleCode = await this._bundleSource(bundleUrl, integrity, expectedBase);
       const result = await new Promise((resolve, reject) => {
         this.pending.set(id, { resolve, reject, span, origin, className, onProgress });
         this.worker.postMessage({ id, bundleCode, cacheKey: bundleUrl, className, args, slyData: permittedSly });

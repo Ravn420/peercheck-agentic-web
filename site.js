@@ -1,4 +1,6 @@
-// Mounts the reference runtime (unchanged, pinned a5efcf5) and gates the
+// Mounts the reference runtime (based on the pinned upstream runtime,
+// a5efcf5 lineage, with local PeerCheck patches listed in runtime/README.md)
+// and gates the
 // peer_under_test link slot: the vetted peer URL is supplied only for the
 // current ALLOW / ALLOW-LESS result, with check consent for that exact peer
 // and the visitor's explicit proceed consent for that result. BLOCK peers
@@ -10,7 +12,8 @@
 // runtime consent) on boot and whenever a new result is bound, so every
 // peer exchange re-enters through supplyPeer and the current binding.
 
-import { state, supplyDecision, clearStoredPeerLink } from "./state.js";
+import { state, supplyDecision, clearStoredPeerLink, currentShareLists } from "./state.js";
+import { MAYA_SYNTHETIC_VALUES } from "./peercheck-negotiate.js";
 
 export class AssistantMount {
   static GREETING = "I rehearse what another agent site would ask for, negotiate sharing less, and give an ALLOW, ALLOW-LESS or BLOCK verdict before anything is sent. Pick a sample peer on the page, or ask me to check one.";
@@ -29,6 +32,36 @@ export class AssistantMount {
       });
       AssistantMount.engine = booted.engine;
       state.engine = booted.engine;
+      // Deterministic outbound allow-list: the runtime runner strips
+      // deselected fields from sly_data and scrubs withheld values from the
+      // request text before any remote peer call (F-05). The prompt alone
+      // never decides what leaves the page.
+      booted.engine.outboundShareFilter = () => {
+        const lists = currentShareLists(state);
+        const withheldFields = new Set([
+          ...lists.withheld.map((w) => w.field),
+          ...(state.lastResult?.blocked || []),
+        ]);
+        // A deselected counter-offer field's synthetic value must not ride
+        // along in free text either (e.g. toggling off age_band withholds
+        // the exact DOB and its reduced answer alike).
+        const withheldValues = [];
+        for (const w of lists.withheld) {
+          if (w.counter && MAYA_SYNTHETIC_VALUES[w.counter]) withheldValues.push(MAYA_SYNTHETIC_VALUES[w.counter]);
+        }
+        for (const field of lists.share) {
+          if (state.shareChoices?.[field] === false && MAYA_SYNTHETIC_VALUES[field]) withheldValues.push(MAYA_SYNTHETIC_VALUES[field]);
+        }
+        // Visitor-deselected share fields appear in withheld as byVisitor entries.
+        for (const w of lists.withheld) {
+          if (w.byVisitor && MAYA_SYNTHETIC_VALUES[w.field]) withheldValues.push(MAYA_SYNTHETIC_VALUES[w.field]);
+        }
+        return {
+          share: lists.share,
+          withheldFields: [...withheldFields],
+          withheldValues,
+        };
+      };
       // Replace the runtime UI's generic link prompt with the gated supply:
       // the visitor never types a peer URL into chat, and no URL is supplied
       // without a current ALLOW/ALLOW-LESS verdict plus explicit consent.

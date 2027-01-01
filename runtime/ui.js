@@ -76,6 +76,27 @@ export const API_KEY_PROVIDERS = [
     keyPrefixes: ["gsk_"],
     accessNote: "Free tier",
   },
+  // Cloudflare Workers AI (OpenAI-compatible endpoint). The router contains
+  // an {ACCOUNT_ID} placeholder: replace it with the account ID from the
+  // Cloudflare dashboard before saving. Both models were verified live on a
+  // Workers Free account via POST /ai/run on 2027-01-02. Workers-Paid-only
+  // models (e.g. @cf/zai-org/glm-5.3) return HTTP 403 code 5035 on free plans.
+  {
+    name: "Cloudflare Workers AI (Llama 3.3 70B)",
+    keyUrl: "https://dash.cloudflare.com/?to=/:account/ai",
+    router: "https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1",
+    model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    keyPrefixes: [],
+    accessNote: "Free tier limits apply; replace {ACCOUNT_ID} in the router",
+  },
+  {
+    name: "Cloudflare Workers AI (GPT-OSS 20B)",
+    keyUrl: "https://dash.cloudflare.com/?to=/:account/ai",
+    router: "https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1",
+    model: "@cf/openai/gpt-oss-20b",
+    keyPrefixes: [],
+    accessNote: "Free tier limits apply; replace {ACCOUNT_ID} in the router",
+  },
   // The Connect with OpenRouter button (openrouter-connect.js) gets a key without pasting.
   // This entry is for a pasted OpenRouter key, and it lets the panel recognize either one.
   {

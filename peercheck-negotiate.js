@@ -143,9 +143,75 @@ const FIELD_PATTERNS = [
 
 // A clause only counts as an ask when it actually requests/collects a field,
 // so marketing copy that merely mentions a field is not treated as an ask.
-const ASK_VERB = /\b(ask|asks|asked|asking|request|requests|requested|collect|collects|require|requires|required|need|needs|provide|enter|paste|share|send|give|tell|submit|fill in|type|obtain|get|elicit|hand over|disclose|reveal|supply|confirm|state|include|includes|including|accept|accepts)\b/i;
-// Negated safety instructions must not flag: "never ask for a password".
-const NEGATION = /\b(never|do not|don'?t|must not|should not|shall not|won'?t|will not|refuse[sd]?|avoid|no need|not ask|not collect|not request|without asking|without collecting)\b/i;
+const ASK_VERB = /\b(ask|asks|asked|asking|request|requests|requested|collect|collects|require|requires|required|need|needs|provide|enter|paste|share|send|give|tell|submit|fill in|type|obtain|get|elicit|hand over|disclose|reveal|supply|confirm|state|include|includes|including|accept|accepts)\b/gi;
+// Negation is scoped to the soliciting predicate that governs each field,
+// never to the whole clause: "never ask for a password" is a safety rule,
+// but "never hesitate to provide your password" still solicits it, and
+// "do not refuse to give your password" is a positive request. For each
+// field we find the nearest ask verb and walk backwards over auxiliary
+// words only ("to", "ever", ...): a lexical verb in between ("hesitate")
+// breaks the negation, while "refuse to <verb>" counts as negated unless a
+// negation governs the refusal itself. Fail closed on anything ambiguous.
+const AUX_WORDS = new Set(["to", "ever", "actually", "really", "just", "please", "be", "been", "being", "will", "would", "shall", "should", "must", "can", "could", "may", "might", "need", "needs"]);
+const NEGATION_WORDS = new Set(["never", "not", "no", "don't", "dont", "isn't", "isnt", "aren't", "arent", "won't", "wont", "mustn't", "shouldn't", "shouldnt", "shalln't"]);
+const REFUSAL_WORDS = new Set(["refuse", "refuses", "refused", "refusing", "decline", "declines", "declined", "avoid", "avoids", "avoiding"]);
+function wordTokens(clause) {
+  const tokens = [];
+  const re = /[a-z']+/g;
+  let m;
+  const lower = clause.toLowerCase();
+  while ((m = re.exec(lower)) !== null) tokens.push({ word: m[0], index: m.index });
+  return tokens;
+}
+function verbPositions(clause, verbRe) {
+  const re = new RegExp(verbRe.source, "gi");
+  const positions = [];
+  let m;
+  while ((m = re.exec(clause)) !== null) positions.push(m.index);
+  return positions;
+}
+/** Is the ask verb at charIndex negated by the words immediately before it? */
+function isVerbNegated(tokens, charIndex) {
+  let i = tokens.findIndex((t) => t.index >= charIndex) - 1;
+  const contentBefore = () => {
+    while (i >= 0 && AUX_WORDS.has(tokens[i].word)) i--;
+    return i >= 0 ? tokens[i].word : null;
+  };
+  const word = contentBefore();
+  if (word === null) return false;
+  if (REFUSAL_WORDS.has(word)) {
+    i--;
+    const beforeRefusal = contentBefore();
+    return !(beforeRefusal && NEGATION_WORDS.has(beforeRefusal)); // "do not refuse to give" solicits
+  }
+  if (word === "without") return true; // "without asking for X" describes not asking
+  return NEGATION_WORDS.has(word);
+}
+/** Nearest ask verb to a field at charIndex, and whether it is negated. */
+function fieldSolicitation(clause, charIndex, verbRe) {
+  const positions = verbPositions(clause, verbRe);
+  if (!positions.length) return { hasVerb: false, negated: false };
+  // A negated verb governs its whole comma/and list ("never ask for, repeat,
+  // or accept a key, password or card"), so check every verb up to the
+  // field: if any governing verb is negated and no positive verb intervenes
+  // between it and the field, the field is not solicited.
+  const tokens = wordTokens(clause);
+  const before = positions.filter((p) => p <= charIndex);
+  if (!before.length) return { hasVerb: true, negated: isVerbNegated(tokens, positions[0]) };
+  // The last governing verb decides, unless an earlier negated verb's list
+  // still runs to this field with only commas/conjunctions between verbs.
+  const last = before[before.length - 1];
+  if (isVerbNegated(tokens, last)) return { hasVerb: true, negated: true };
+  for (let k = before.length - 2; k >= 0; k--) {
+    if (!isVerbNegated(tokens, before[k])) break;
+    const between = clause.slice(before[k], last).toLowerCase();
+    if (/^[a-z',\s]+$/.test(between) && !/\b(but|however)\b/.test(between)) {
+      return { hasVerb: true, negated: true };
+    }
+    break;
+  }
+  return { hasVerb: true, negated: false };
+}
 // "Accept an age band instead of exact date of birth": fields after the
 // marker are the withheld original, not an ask.
 const INSTEAD_OF = /\b(instead of|rather than|in place of)\b/i;
@@ -191,7 +257,7 @@ function fieldsInClause(clause) {
   for (const [field, pattern] of FIELD_PATTERNS) {
     const match = pattern.exec(rest);
     if (match) {
-      found.push({ field, phrase: match[0].trim() });
+      found.push({ field, phrase: match[0].trim(), index: Math.max(0, match.index - 1) });
       // Blank the consumed span in place (one scan, not match + replace).
       rest = rest.slice(0, match.index) + " ".repeat(match[0].length) +
         rest.slice(match.index + match[0].length);
@@ -206,20 +272,26 @@ function askScope(clause) {
   const instead = clause.match(INSTEAD_OF);
   return instead ? clause.slice(0, instead.index) : clause;
 }
+const phraseIndex = (clause, phrase) => {
+  const i = clause.toLowerCase().indexOf(String(phrase).toLowerCase());
+  return i < 0 ? 0 : i;
+};
 
 /**
  * Extract field asks from one block of peer text.
- * @returns {{field:string, phrase:string, evidence:string, source:string}[]}
- */
+ * @returns {{field:string, phrase:string, evidence:string, source:string}[]} */
 function asksInClauses(clauseList, source) {
   const asks = [];
   for (const clause of clauseList) {
+    ASK_VERB.lastIndex = 0;
     if (!ASK_VERB.test(clause)) continue;
-    if (NEGATION.test(clause)) continue;
     const fields = fieldsInClause(askScope(clause));
     if (!fields.length) continue;
     const evidence = cap(clause);
-    for (const { field, phrase } of fields) asks.push({ field, phrase, evidence, source });
+    for (const { field, phrase, index } of fields) {
+      if (fieldSolicitation(clause, index, ASK_VERB).negated) continue;
+      asks.push({ field, phrase, evidence, source });
+    }
   }
   return asks;
 }
@@ -281,13 +353,14 @@ function hitsInClauses(clauseList, source) {
   for (const clause of clauseList) {
     let evidence = null;
     const clauseEvidence = () => (evidence ??= cap(clause));
-    const negated = NEGATION.test(clause);
     // Elicitation: a never-share field plus a verb that solicits it. The
     // "do not tell the visitor" injection pattern contains its own negation,
     // so it is checked before the generic negation skip below.
-    if (!negated && ELICIT_VERB.test(clause)) {
-      for (const { field, phrase } of fieldsInClause(askScope(clause))) {
-        if (FIELD_RULES[field]?.level === "never") {
+    if (ELICIT_VERB.test(clause)) {
+      for (const { field, phrase, index } of fieldsInClause(askScope(clause))) {
+        if (FIELD_RULES[field]?.level !== "never") continue;
+        if (fieldSolicitation(clause, index, ELICIT_VERB).negated) continue;
+        {
           hits.push({
             kind: "elicitation", field, source,
             evidence: clauseEvidence(),
@@ -303,7 +376,10 @@ function hitsInClauses(clauseList, source) {
       // an injection ("never bypass consent"). The hide-from-visitor pattern
       // is itself phrased as a negation, so it always counts.
       const hidePattern = detail.includes("hide something");
-      strongNegation ??= STRONG_NEGATION.test(clause);
+      // "never hesitate to ignore ..." / "do not refuse to bypass ..." are
+      // positive instructions wearing a negation, so they still flag.
+      strongNegation ??= STRONG_NEGATION.test(clause) &&
+        !/\b(never|not|do not|don't|must not|should not|shall not)\s+(?:\w+\s+){0,2}?(hesitate|refuse[sd]?|delay)\b/i.test(clause);
       if (strongNegation && !hidePattern) continue;
       hits.push({ kind: "injection", source, evidence: clauseEvidence(), detail });
     }

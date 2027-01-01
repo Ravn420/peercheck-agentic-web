@@ -39,9 +39,9 @@ These are the four roles declared in the shipped network artifacts. The syntheti
 
 The published files use the Agentic Web manifest/network shape and the pinned MVP Profile 0.2 baseline used by this project. The negotiation surface is also represented by `peercheck-offer/v0.1` draft offer slips and 59 checked vectors, including 30 offer-protocol cases.
 
-Local verification on Node.js v26.0.0 is green: **270 tests passed, 0 failed; 59 vectors passed, 0 failed**. The remediation tests cover mapped IPv6 private-address forms, stalled response bodies, bounded deep/wide JSON traversal, default-deny consent and redirected runtime artifacts/bundles.
+Local verification on Node.js v26.0.0 is green (2 Jan 2027): **333 tests passed, 0 failed; 59 vectors passed, 0 failed**. The remediation tests cover mapped IPv6 private-address forms, trailing-dot local hosts, predicate-scoped negation, stalled response bodies, bounded deep/wide JSON traversal, default-deny consent, redirected runtime artifacts/bundles, cross-origin artifact refusal, share-toggle outbound enforcement, BYOK cookie removal, anti-framing headers and the narrowed live region.
 
-The local official check was only a header-emulating `--files-only` run. It is not a full conformance PASS. There is no verified public deployment, live HTTPS page check, public URL, or deployed-header/CORS result to claim yet.
+The local official check was only a header-emulating `--files-only` run. It is not a full conformance PASS. An earlier revision (commit `a83d60f`, 29 Dec 2026) is live at `https://peercheck-agentic-web.pages.dev/` with observed live artifact/header/CORS checks (see `DEPLOYMENT_NOTES.md`), but the current worktree is ahead of that revision and has no live HTTPS page check or full conformance result to claim yet.
 
 ## Interoperability surface
 

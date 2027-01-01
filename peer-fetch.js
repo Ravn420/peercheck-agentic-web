@@ -12,10 +12,8 @@
 //   served from localhost (local development), plus same-origin bundled
 //   samples. DNS rebinding cannot be detected from a browser tab; that limit
 //   is stated in the README rather than papered over.
-// - A cross-origin redirect discards the body and signals re-consent for the
-//   new origin. Browsers follow redirects before page code can intervene, so
-//   consent copy discloses that one GET may reach the redirect target; the
-//   redirected content is never used without fresh consent.
+// - Redirects are refused at the fetch boundary. A visitor must enter and
+//   consent to the final public URL directly; no redirect target is contacted.
 // - CORS blocks, unreachable peers, timeouts and oversize files become
 //   findings for the checker, never crashes. No proxy, no no-cors tricks.
 //
@@ -37,6 +35,7 @@ const LOCAL_ONLY_SUFFIXES = [".local", ".internal", ".lan", ".home"];
 const IPV4_RE = /^\d+\.\d+\.\d+\.\d+$/;
 const IPV6_LINK_LOCAL_RE = /^fe[89ab]/;
 const IPV6_ULA_RE = /^f[cd]/;
+const canonicalHost = (hostname) => String(hostname || "").toLowerCase().replace(/\.+$/, "");
 const sharedDecoder = new TextDecoder();
 const sharedEncoder = new TextEncoder();
 
@@ -82,7 +81,7 @@ function isPrivateMappedIPv6(host) {
 }
 
 function isPrivateHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = canonicalHost(hostname).replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost")) return "loopback name";
   if (LOCAL_ONLY_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
     return "local-only name";
@@ -102,7 +101,7 @@ function isPrivateHost(hostname) {
 }
 
 const isLocalhostHost = (hostname) =>
-  ["localhost", "127.0.0.1", "[::1]", "::1"].includes(String(hostname).toLowerCase());
+  ["localhost", "127.0.0.1", "[::1]", "::1"].includes(canonicalHost(hostname));
 
 /**
  * Validate and normalise a visitor-typed peer URL without contacting it.
@@ -186,8 +185,8 @@ async function readBodyCapped(response, maxBytes, signal) {
 }
 
 /**
- * Fetch one file inside the consent scope. Returns a discriminated result;
- * cross-origin redirects are discarded, never returned as content.
+ * Fetch one file inside the consent scope. Redirects are rejected by Fetch;
+ * the final-origin check remains as defense in depth for injected fetchers.
  */
 async function fetchOne(url, ctx, expectedOrigin = originOf(url)) {
   const remaining = ctx.deadline - ctx.now();
@@ -207,7 +206,7 @@ async function fetchOne(url, ctx, expectedOrigin = originOf(url)) {
       method: "GET",
       credentials: "omit",
       referrerPolicy: "no-referrer",
-      redirect: "follow",
+      redirect: "error",
       signal: controller.signal,
       headers: { accept: "application/json" },
     }), timeoutPromise]);
