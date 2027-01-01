@@ -456,3 +456,18 @@ footer p strong{color:var(--ink)}
 #agent-app .ns-consent{background:linear-gradient(180deg,var(--panel-2),var(--panel));border-color:var(--amber);color:#fff}
 #agent-app .ns-consent-sub{color:var(--muted)}
 #agent-app .ns-consent-req{color:#fff}
+
+/* Human-approval fix: Proceed/Decline in-flow, never fixed/hidden. */
+.proceed-sticky{position:static;transform:none;width:auto}
+.proceed-sticky.proceed-hidden{display:block}
+#verdict.has-proceed-bar{padding-bottom:0}
+#proceed-box{border:1px solid var(--cyan);border-radius:var(--radius-sm,12px);padding:16px;background:var(--panel-2);scroll-margin-top:16px}
+#proceed-box .approval-heading,.verdict-hero .approval-heading{font-weight:900;color:var(--cyan);margin:0 0 10px;font-size:1.05rem}
+#proceed-box .approval-note{color:var(--muted);margin:10px 0 0}
+#proceed-box .maya-alt{margin-top:12px}
+.verdict-hero{scroll-margin-top:16px}
+@media (max-width:520px){.proceed-bar{grid-template-columns:1fr}}
+.trace-step.is-terminal strong{color:var(--amber)}
+.trace-step.is-terminal .trace-dot{border-color:var(--amber);color:var(--amber);animation:none;box-shadow:none}
+.agent-trace[data-terminal="1"] .flow-you .flow-icon{border-color:var(--amber);color:var(--amber);animation:none}
+.agent-trace[data-terminal="1"] .trace-status{border-color:var(--amber);color:var(--amber)}

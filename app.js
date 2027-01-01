@@ -95,12 +95,17 @@ const TRACE_STAGES = [
   ["✋", "Human approval", "Wait for the visitor to choose what may proceed."],
   ["➤", "Share reduced data", "If approved, release only the current reduced share list."],
 ];
-function updateTrace(stage = -1, status = "Ready") {
+function updateTrace(stage = -1, status = "Ready", terminal = false) {
   if (!traceList) return;
   const section = traceList.closest(".agent-trace");
-  if (section) section.dataset.stage = String(stage);
+  if (section) { section.dataset.stage = String(stage); if (terminal) section.dataset.terminal = "1"; else delete section.dataset.terminal; }
   traceList.replaceChildren(...TRACE_STAGES.map(([icon, title, detail], index) => {
-    const item = el("li", `trace-step${index < stage ? " is-complete" : index === stage ? " is-current" : ""}`);
+    // BLOCK/UNREADABLE: stage 4 is a terminal stop, not a wait for approval
+    // that will never be offered.
+    if (terminal && index === 4) { icon = "⬣"; title = "Stopped — nothing sent"; detail = "No approval needed. Nothing was sent and no peer was released."; }
+    if (terminal && index === 5) { title = "Share reduced data — not reached"; detail = "This stage only runs after a Proceed approval, which is not offered here."; }
+    if (!terminal && index === 4) detail = "Your choice: use Proceed or Decline in the approval box directly below the verdict.";
+    const item = el("li", `trace-step${terminal && index === stage ? " is-terminal" : index < stage ? " is-complete" : index === stage ? " is-current" : ""}`);
     const dot = el("span", "trace-dot", index < stage ? "✓" : icon); dot.setAttribute("aria-hidden", "true");
     const copy = el("div"); copy.append(el("strong", null, title), el("span", null, detail));
     item.append(dot, copy);
@@ -125,7 +130,7 @@ for (const [id, sample] of Object.entries(SAMPLES)) {
   radio.addEventListener("change", () => {
     state.pickedSample = id;
     urlInput.value = "";
-    if (!suppressAutoCheck) void checkSample(); // same-origin synthetic: no consent needed
+    if (!suppressAutoCheck) { explicitCheck = true; void checkSample(); } // same-origin synthetic: no consent needed
   });
   const text = el("span", "sample-text");
   text.append(el("strong", null, sample.label), el("span", "sample-blurb", sample.blurb));
@@ -145,6 +150,11 @@ const pickSample = (id) => {
 };
 
 const CHECK_LABEL = checkButton.textContent;
+let explicitCheck = false; // scroll approval box into view only for user-started checks, never on load
+const scrollApprovalIntoView = () => {
+  if (!explicitCheck) return; explicitCheck = false;
+  ($("proceed-box") || verdictBox.querySelector(".verdict-hero"))?.scrollIntoView({ block: "center" });
+};
 function setBusy(busy, message) {
   checkButton.disabled = busy;
   checkButton.textContent = busy ? "Rehearsing\u2026" : CHECK_LABEL;
@@ -283,11 +293,12 @@ function render(result, { focusHeading = false } = {}) {
   renderOfferSlip(result);
   mount("receipt");
   renderReceipt(result);
-  updateTrace(4, result.verdict === "BLOCK" ? "Approval stopped — nothing sent" : "Approval required");
+  updateTrace(4, result.verdict === "BLOCK" ? "Stopped — nothing sent · no approval needed" : "Approval required — Proceed / Decline below", result.verdict === "BLOCK");
   renderFindings(result);
   verdictBox.hidden = false;
   animateIn(verdictBox.querySelector(".verdict-hero"));
   if (focusHeading) heading.focus();
+  scrollApprovalIntoView();
 }
 
 /** Jump links under the verdict so buried sections are one tap away. */
@@ -402,13 +413,15 @@ function renderProceed(result, lists = null) {
   verdictBox.classList.remove("has-proceed-bar");
   proceedBox.replaceChildren();
   if (result.verdict === "BLOCK") {
-    proceedBox.append(el("p", "blocked-note",
-      "This peer is blocked and will never be supplied to the pilot agent. The evidence above is quoted from its own published files."));
+    proceedBox.append(el("p", "approval-heading", "No approval needed — nothing sent"),
+      el("p", "blocked-note",
+      "This peer is blocked and will never be supplied to the pilot agent. The evidence above is quoted from its own published files."),
+      button("Rehearse Maya’s synthetic enquiry instead", "secondary maya-alt", () => { pickSample("good-peer"); explicitCheck = true; void checkSample(); }));
     return;
   }
   if (state.binding?.proceedConsent && state.binding.resultId === result.id) {
     const { share } = lists || currentShareLists(result);
-    proceedBox.append(el("p", null,
+    proceedBox.append(el("p", "approval-heading", "Approved — peer released to the pilot"), el("p", null,
       `Peer released to the pilot for one bounded, read-only exchange. Share list: ${shareListText(share)}. ` +
       "Now ask in the chat below, for example: “Call the peer once and ask what it offers.” The runtime will still show its own contact consent card."));
     const link = el("a", null, "Go to Ask PeerCheck");
@@ -416,10 +429,10 @@ function renderProceed(result, lists = null) {
     proceedBox.append(link);
     return;
   }
-  proceedBox.className = "proceed-sticky";
-  const rect = verdictBox.getBoundingClientRect();
-  if (rect.bottom <= 0 || rect.top > innerHeight) proceedBox.classList.add("proceed-hidden");
-  verdictBox.classList.add("has-proceed-bar");
+  // In-flow approval box directly under the verdict: never fixed/hidden,
+  // so the approve button is always where the trace says it is.
+  proceedBox.className = "proceed-inline";
+  proceedBox.append(el("p", "approval-heading", "Human approval — your choice"));
   const bar = el("div", "proceed-bar");
   bar.append(
     button("Proceed — with reduced answers only…", "proceed-button", () => {
@@ -438,7 +451,8 @@ function renderProceed(result, lists = null) {
       setBusy(false, "Declined. The peer has not been released to the pilot; no data was sent.");
     }),
   );
-  proceedBox.append(bar);
+  proceedBox.append(bar, el("p", "approval-note",
+    "Proceed releases this peer to the pilot for one bounded, read-only exchange (you will be asked to confirm). Decline sends nothing."));
 }
 
 // --- Running checks ---------------------------------------------------------------
@@ -513,6 +527,7 @@ const markTourStep = (step) => {
   }
 };
 checkButton.addEventListener("click", () => {
+  explicitCheck = true;
   resetProceed();
   const typed = urlInput.value.trim();
   state.typedUrl = typed;
@@ -543,6 +558,7 @@ $("consent-allow").addEventListener("click", () => {
   const pending = takeConsent();
   if (!pending) return;
   recordCheckConsent(pending.origin, true);
+  explicitCheck = true;
   void checkTyped(pending.typed, pending.origin);
 });
 $("consent-decline").addEventListener("click", () => {
@@ -606,7 +622,7 @@ $("partner-decline").addEventListener("click", () => {
 
 // --- UNREADABLE: couldn't read is not a verdict -----------------------------------
 function renderUnreadable(result) {
-  updateTrace(4, "Peer unreadable — nothing sent");
+  updateTrace(4, "Stopped — nothing sent · no approval needed", true);
   renderHero({
     verdict: "UNREADABLE",
     eyebrow: "◇ COULDN\u2019T READ \u2260 UNSAFE",
@@ -618,17 +634,26 @@ function renderUnreadable(result) {
       hero.append(el("p", "note",
         "What the site owner would add: serve agent-manifest.json publicly with Access-Control-Allow-Origin: * " +
         "so other agent sites can read it. PeerCheck uses no proxy — a proxy would see every site you rehearse."));
+      hero.append(el("p", "approval-heading", "No approval needed — nothing sent"));
       hero.append(button("Rehearse the synthetic Maya enquiry instead", null, () => {
         pickSample("good-peer");
+        explicitCheck = true;
         void checkSample();
       }));
     },
   });
   renderJumpLinks([["Receipt", "#receipt"]]);
+  mount("proceed-box");
+  const terminalBox = $("proceed-box");
+  if (terminalBox) terminalBox.append(
+    el("p", "approval-heading", "No approval needed — nothing sent"),
+    el("p", "approval-note", "This peer could not be read, so there is nothing to approve and no Proceed is offered. Nothing was sent."),
+    button("Rehearse Maya’s synthetic enquiry instead", "maya-alt", () => { pickSample("good-peer"); explicitCheck = true; void checkSample(); }));
   mount("receipt");
   renderReceipt(result);
   verdictBox.hidden = false;
   animateIn(verdictBox.querySelector(".verdict-hero"));
+  scrollApprovalIntoView();
 }
 
 // --- Persona: judge is the property manager -----------------------------------------
@@ -788,10 +813,7 @@ $("tour-3").addEventListener("click", () => {
   urlInput.select();
   setBusy(false, "Paste an agent site URL, then press \u201cRehearse before sharing\u201d. Consent is asked before any contact.");
 });
-// Fixed proceed bar only while the verdict is on screen.
-new IntersectionObserver((entries) => {
-  $("proceed-box")?.classList.toggle("proceed-hidden", !entries[0].isIntersecting);
-}).observe(verdictBox);
+// Approval box is in-flow (see renderProceed): no fixed bar to hide.
 
 // Land mid-rehearsal: Maya sample is same-origin synthetic; label stays visible.
 // No focus steal on load — focus moves only on explicit tour/check actions.

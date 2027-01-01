@@ -789,10 +789,13 @@ ok("offer vectors present (30)", vectors.cases.filter((c) => c.kind === "offer")
 const stylesCss = readText("styles.css");
 ok("tour controls above intro paragraphs",
   indexHtml.indexOf('id="tour-1"') < indexHtml.indexOf("Maya&rsquo;s agent was about"));
-ok("proceed mounts right after verdict hero, before toggles/persona",
+ok("proceed mounts right after verdict hero, before toggles/persona, in-flow and never hidden",
   appJs.indexOf('mount("proceed-box")') < appJs.indexOf("renderToggles(result);") &&
-  appJs.includes('proceedBox.className = "proceed-sticky"') &&
-  stylesCss.includes(".proceed-sticky{position:fixed"));
+  appJs.includes('proceedBox.className = "proceed-inline"') &&
+  appJs.includes("Human approval — your choice") &&
+  appJs.includes("scrollApprovalIntoView") &&
+  !appJs.includes("proceed-hidden") &&
+  stylesCss.includes(".proceed-sticky{position:static"));
 ok("Developer vs AI model settings clarified",
   indexHtml.includes("⚙ AI model settings button") &&
   indexHtml.includes("⚙ Developer button only shows a technical trace"));
@@ -842,8 +845,9 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("pilot must relay peer reply, never describe PeerCheck instead",
     JSON.stringify(mainNet).includes("RELAY RULE") &&
     JSON.stringify(mainNet).includes("No peer reply was received."));
-  ok("unreadable peer advances trace instead of sticking at Analyze",
-    appJs.includes('updateTrace(4, "Peer unreadable — nothing sent")') &&
+  ok("unreadable/blocked peer ends at terminal stopped trace, no approval implied",
+    appJs.includes('updateTrace(4, "Stopped — nothing sent · no approval needed", true)') &&
+    appJs.includes("No approval needed — nothing sent") &&
     appJs.includes("withWatchdog(runUrlCheck") && appJs.includes("withWatchdog(runSampleCheck"));
   ok("inspector window matches dark theme with white text",
     stylesCss.includes("#agent-app .ns-modal-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));color:#fff") &&
