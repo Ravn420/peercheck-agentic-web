@@ -1183,3 +1183,9 @@ dialog{box-sizing:border-box;width:min(calc(100vw - 2rem),34rem);
     max-height:calc(100dvh - 1.5rem);padding:18px}
   .verdict-title{font-size:clamp(2.2rem,12vw,3.4rem)}
 }
+
+/* Phone live-screen overflow fix: shell never exceeds viewport. */
+body.live-active,body.demo-active{overflow-x:hidden}
+.live-screen,.demo-screen,.guided-shell{box-sizing:border-box;max-width:100vw}
+.guided-head{flex-wrap:wrap;min-width:0}.guided-head h2{min-width:0;overflow-wrap:anywhere}
+@media (max-width:639px){.live-screen,.demo-screen{width:100vw;padding-inline:0}.guided-shell{width:100vw}}
