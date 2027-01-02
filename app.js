@@ -284,6 +284,11 @@ const listsFor = (result) => (result === state.lastResult ? currentShareLists(st
 /** Shared counts (state.js resultCounts) for the visitor's current toggles. */
 const countsFor = (result, lists = null) =>
   resultCounts(result, result ? (lists || listsFor(result)).share : []);
+/** Peer asked for no personal details at all (e.g. PlateletFlow 0/0/0/0):
+ *  approval copy must not claim a counter-offer / reduced answers. */
+const nothingRequested = (result) => !!result && result.verdict === "ALLOW"
+  && !(result.asks || []).length && !(result.share || []).length
+  && !(result.withheld || []).length && !(result.blocked || []).length;
 
 // --- Verdict rendering ----------------------------------------------------------
 /**
@@ -326,7 +331,9 @@ function render(result, { focusHeading = false } = {}) {
         ? `Share less than requested. ${result.share.length} reduced answer${result.share.length === 1 ? "" : "s"} offered; ${privateCount} request${privateCount === 1 ? " stays" : "s stay"} private.`
         : result.verdict === "BLOCK"
           ? "Do not continue. Nothing will be sent to this peer."
-          : "Only coarse details are requested. Review the offer, then choose whether to proceed.";
+          : nothingRequested(result)
+            ? "This peer asked for no personal details. Review, then choose whether to proceed — nothing personal would be shared."
+            : "Only coarse details are requested. Review the offer, then choose whether to proceed.";
       hero.append(el("p", "decision-summary", decision));
       if (counts) hero.append(el("p", "counts-line", counts));
       if (result.synthetic) hero.append(el("p", "synthetic-label", "Synthetic sample — nothing outside this site contacted yet"));
@@ -542,13 +549,15 @@ function renderProceed(result, lists = null) {
   proceedBox.append(el("p", "approval-heading", "Human approval — your choice"));
   const bar = el("div", "proceed-bar");
   bar.append(
-    button("Proceed — with reduced answers only…", "proceed-button", () => {
+    button(nothingRequested(result) ? "Proceed — nothing personal requested…" : "Proceed — with reduced answers only…", "proceed-button", () => {
       const { share, withheld } = lists || listsFor(result);
       // Bind this dialog to this result + share list; Allow verifies it.
       captureProceedBinding(result, share);
       proceedText.textContent =
         `Release ${result.label} to the pilot agent for one short, read-only question? ` +
-        `Share list: ${shareListText(share)}. ` +
+        (nothingRequested(result)
+          ? "This peer asked for no personal details, so nothing personal is shared. "
+          : `Share list: ${shareListText(share)}. `) +
         `Exact values withheld: ${withheld.length ? labelList(withheld.map((w) => w.field)) : "nothing"}. ` +
         `Checked files fingerprint: ${result.fingerprint}. Files could change between check and call; ` +
         "the pilot sends no exact fields, keys or payment details, and the peer's reply is treated as untrusted data.";
@@ -1114,6 +1123,7 @@ function updateNegotiationCard(result = state.lastResult) {
       ? "Ready — no check run yet · No data sent"
       : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped — nothing sent · no approval needed"
       : state.binding?.proceedConsent ? "Approved — peer released to the pilot"
+      : nothingRequested(result) ? "No personal details requested — nothing sent"
       : "Counter-offer ready — not sent";
   });
   document.querySelectorAll("[data-neg-ready-text]").forEach((n) => {
@@ -1138,7 +1148,9 @@ function updateNegotiationCard(result = state.lastResult) {
     }
     const share = listsFor(result).share;
     n.replaceChildren(
-      el("p", null, `Reduced answers offered: ${share.length ? labelList(share) : "none"}`),
+      el("p", null, nothingRequested(result)
+        ? "No personal details requested — nothing to share or withhold"
+        : `Reduced answers offered: ${share.length ? labelList(share) : "none"}`),
       el("p", null, `Withheld: ${counts.withheldFields.length ? labelList(counts.withheldFields) : "nothing"}`),
       el("p", "note", result.synthetic
         ? "Labelled synthetic sample — nothing outside this site contacted yet. Nothing is sent before your approval."
@@ -1418,7 +1430,11 @@ function guidedSummaryRows(result) {
   const counts = countsFor(result);
   const box = el("div", "guided-summary-rows");
   const blocked = result.verdict === "BLOCK" || result.displayState === "UNREADABLE";
-  const rows = [
+  const rows = nothingRequested(result) ? [
+    ["No personal details requested", "Nothing to counter-offer — nothing sent"],
+    ["0 withheld", "Withheld — never sent"],
+    ["0 exact values as asked", "Nothing personal sent"],
+  ] : [
     [`${counts.reduced} reduced answer${counts.reduced === 1 ? "" : "s"} offered`,
       blocked ? "Stopped — nothing sent" : "Counter-offer ready — not sent"],
     [`${counts.withheld} withheld`, "Withheld — never sent"],
@@ -1561,7 +1577,9 @@ function guidedGo(step) {
   }
   if (step === 4) {
     panel.replaceChildren(el("h3", null, "Approve"),
-      el("p", "note", "Counter-offer ready — not sent. Nothing is released until you Proceed."));
+      el("p", "note", nothingRequested(result)
+        ? "No personal details were requested. Nothing is released until you Proceed."
+        : "Counter-offer ready — not sent. Nothing is released until you Proceed."));
     const proceedBox = $("proceed-box");
     if (proceedBox) { proceedBox.style.display = ""; guidedMove(proceedBox, panel); }
   }
@@ -1577,7 +1595,9 @@ function guidedGo(step) {
     const summary = el("div", "guided-done-summary");
     summary.append(
       el("p", null, result ? `Verdict: ${result.displayState || result.verdict} — ${result.label}` : "No verdict."),
-      el("p", null, `${counts.reduced} reduced · ${counts.withheld} withheld · ${counts.exact} exact as asked`),
+      el("p", null, nothingRequested(result)
+        ? "No personal details were requested — nothing personal shared"
+        : `${counts.reduced} reduced · ${counts.withheld} withheld · ${counts.exact} exact as asked`),
       el("p", null, peerReply ? "Peer reply received — see the Ask step chat." : "No peer reply was received."),
       el("p", "note", counts.exact === 0 ? "No exact values as asked were sent." : "See the receipt for exactly what was shared."));
     panel.append(summary);

@@ -24,25 +24,74 @@ const NON_REPLY = [
 ];
 
 export function capPeerText(text, cap = PEER_REPLY_CAP) {
-  const s = String(text ?? "");
+  const s = peerReplyText(text);
   return s.length > cap ? `${s.slice(0, cap)}… [truncated]` : s;
 }
 
-/** Extract the human-facing text from a peer result (AAOSA envelope aware). */
-export function peerReplyText(raw) {
-  let t = String(raw ?? "").replace(/<\/?tool_(?:response|call)>/gi, "").trim();
-  if (/"Mode"\s*:/.test(t) && t.includes("{")) {
-    try {
-      const obj = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
-      if (obj && obj.Mode !== undefined) {
-        if (typeof obj.Response === "string" && obj.Response.trim()) t = obj.Response.trim();
-        else if (Array.isArray(obj.Requirements) && obj.Requirements.length) {
-          t = obj.Requirements.map((r) => r && (r.description || r.title)).filter(Boolean).join("\n");
-        } else t = "";
-      }
-    } catch { /* not JSON: keep raw text */ }
+const TEXT_KEYS = ["text", "content", "summary", "response", "Response", "message",
+  "result", "output", "answer", "description", "title", "value"];
+const LIST_KEYS = ["parts", "children", "items", "content", "results", "messages"];
+const SKIP_KEYS = new Set(["presentation", "presentationIssues", "source", "slyData",
+  "sly_data", "usage", "id", "type", "role", "name", "Mode", "Name"]);
+
+/** Recursively extract readable text from any peer reply shape. Never
+ *  returns "[object Object]": unknown objects become readable key lines. */
+export function extractPeerText(raw, depth = 0) {
+  if (raw == null || depth > 8) return "";
+  if (typeof raw === "string") {
+    const t = raw.replace(/<\/?tool_(?:response|call)>/gi, "").trim();
+    if ((t.startsWith("{") || t.startsWith("[")) && t.length > 1) {
+      try { const inner = extractPeerText(JSON.parse(t), depth + 1); if (inner) return inner; }
+      catch { /* plain text that merely starts with a brace */ }
+    }
+    return t === "[object Object]" ? "" : t;
   }
-  return t.trim();
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  if (Array.isArray(raw)) {
+    return raw.map((v) => extractPeerText(v, depth + 1)).filter(Boolean).join("\n");
+  }
+  if (typeof raw === "object") {
+    if (raw.Mode !== undefined) {
+      const r = extractPeerText(raw.Response, depth + 1);
+      if (r) return r;
+      if (Array.isArray(raw.Requirements) && raw.Requirements.length) {
+        return raw.Requirements.map((x) => extractPeerText(x, depth + 1)).filter(Boolean).join("\n");
+      }
+      return "";
+    }
+    for (const k of TEXT_KEYS) {
+      if (raw[k] !== undefined && raw[k] !== raw) {
+        const v = extractPeerText(raw[k], depth + 1);
+        if (v) return v;
+      }
+    }
+    for (const k of LIST_KEYS) {
+      if (Array.isArray(raw[k])) {
+        const v = extractPeerText(raw[k], depth + 1);
+        if (v) return v;
+      }
+    }
+    const lines = [];
+    for (const [k, v] of Object.entries(raw)) {
+      if (SKIP_KEYS.has(k) || v == null) continue;
+      const text = extractPeerText(v, depth + 1);
+      if (text) lines.push(typeof v === "object" ? text : `${k}: ${text}`);
+    }
+    return lines.join("\n");
+  }
+  return "";
+}
+
+/** Extract the human-facing text from a peer result (AAOSA envelope aware).
+ *  Accepts strings, JSON strings, objects and arrays at any nesting. */
+export function peerReplyText(raw) {
+  if (typeof raw === "string" && /"Mode"\s*:/.test(raw) && raw.includes("{")) {
+    try {
+      const obj = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+      if (obj && obj.Mode !== undefined) return extractPeerText(obj);
+    } catch { /* not JSON: fall through */ }
+  }
+  return extractPeerText(raw).trim();
 }
 
 export function isPeerReply(raw) {

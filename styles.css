@@ -1164,3 +1164,22 @@ body.live-active .site-nav nav a[aria-current="page"]::after{content:"";position
   body.live-active .site-nav nav a[aria-current="page"]::after{left:6px;right:6px}
 }
 @media (max-width:639px){.site-nav nav{flex:1 1 100%;min-width:0}}
+
+/* Jay live-test fix 2027-01-02: Ask/utility dialogs stay inside viewport,
+   verdict heading never clips (descenders / long checkpoint wrap). */
+dialog{box-sizing:border-box;width:min(calc(100vw - 2rem),34rem);
+  max-width:calc(100vw - 2rem);max-height:calc(100dvh - 2rem);overflow:auto}
+.utility-dialog{width:min(820px,calc(100vw - 2rem));max-width:calc(100vw - 2rem);
+  max-height:min(calc(100dvh - 2rem),760px);overflow:auto}
+#assistant,.assistant-panels>*{min-width:0;max-width:100%}
+#agent-app{max-width:100%;overflow:hidden}
+.verdict-title{min-width:0;max-width:100%;line-height:1.05;padding-block:.06em;
+  overflow:visible;overflow-wrap:anywhere}
+.verdict-word,.verdict-checkpoint{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.verdict-checkpoint{font-size:.52em;line-height:1.15}
+.guided-step-panel,.guided-scroll{min-width:0;max-width:100%}
+@media (max-width:639px){
+  dialog,.utility-dialog{width:calc(100vw - 1.5rem);max-width:calc(100vw - 1.5rem);
+    max-height:calc(100dvh - 1.5rem);padding:18px}
+  .verdict-title{font-size:clamp(2.2rem,12vw,3.4rem)}
+}

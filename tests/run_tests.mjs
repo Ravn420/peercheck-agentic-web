@@ -1777,5 +1777,38 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes('$("nav-live")?.removeAttribute("aria-current")'));
 }
 
+// --- Jay live-test 2027-01-02: object peer replies, mock summary, live copy --
+{
+  const relay = await import("../runtime/peer-relay.js");
+  const obj = { text: "Inventory healthy.", presentation: { x: 1 }, source: { a: 1 } };
+  ok("relay: object reply extracts text, never [object Object]",
+    relay.peerReplyText(obj) === "Inventory healthy."
+    && relay.capPeerText(obj) === "Inventory healthy."
+    && relay.decidePeerRelay({ events: [{ peerOrigin: "p.example", status: "reply", text: obj }], modelText: "x" })?.text === "Inventory healthy.");
+  ok("relay: nested content/parts/summary/array replies extract",
+    relay.peerReplyText({ content: [{ type: "text", text: "A" }, { text: "B" }] }) === "A\nB"
+    && relay.peerReplyText({ result: { summary: "S" } }) === "S"
+    && relay.peerReplyText([{ parts: [{ text: "P" }] }, "Q"]) === "P\nQ"
+    && relay.peerReplyText(JSON.stringify({ content: { text: "J" } })) === "J"
+    && relay.peerReplyText({ status: "ok", count: 3 }) === "status: ok\ncount: 3"
+    && relay.peerReplyText("[object Object]") === ""
+    && !relay.peerReplyText({ a: { b: { c: "deep" } } }).includes("[object"));
+  const llm = await import("../runtime/llm.js");
+  const mock = llm.browserMockCompletion([
+    { role: "user", content: "ask" },
+    { role: "tool", name: "peer_under_test", content: JSON.stringify(obj) },
+  ], []);
+  ok("mock summary: readable text, not raw/truncated JSON",
+    mock.content.includes("Inventory healthy.") && !mock.content.includes("{")
+    && !mock.content.includes("[object"));
+  const appJs2 = readText("app.js"), css2 = readText("styles.css"), ui2 = readText("runtime/ui.js");
+  ok("live copy: nothing-requested approval wording, no counter-offer claim",
+    appJs2.includes("nothingRequested") && appJs2.includes("Proceed — nothing personal requested")
+    && appJs2.includes("No personal details requested") && appJs2.includes("Nothing to counter-offer"));
+  ok("dialog/verdict CSS: viewport-bound dialog, heading wraps unclipped",
+    css2.includes("max-height:calc(100dvh - 2rem)") && css2.includes(".verdict-checkpoint{font-size:.52em")
+    && ui2.includes("max-width:min(560px,calc(100vw - 2rem))") && ui2.includes(".ns-peer-reply div"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

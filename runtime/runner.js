@@ -15,7 +15,7 @@ import { parseAgentResponse, agentPresentationContext, normalizePresentation, co
 import { applyPendingSteering, runInterruptibleModelCall } from "./turn-control.js";
 import { assertModelForRouter, effectiveModel } from "./model.js";
 import { RemoteRegistry } from "./remote.js";
-import { capPeerText } from "./peer-relay.js";
+import { capPeerText, peerReplyText } from "./peer-relay.js";
 
 let invocationSequence = 0;
 
@@ -762,7 +762,8 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       trace.note("sly_data_accepted", { parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host, keys: Object.keys(accepted) });
     }
     for (const ref of proposalRefs(result)) ctx.allowedActionRefs?.add(ref);
-    return result;
+    // Model/mock get the peer's readable text, never a raw object dump.
+    return peerReplyText(result) || result;
   }
 
   return `Error: unsupported tool kind '${entry.kind}'`;

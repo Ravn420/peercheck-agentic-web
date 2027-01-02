@@ -198,18 +198,18 @@ const BASE_CSS = PRESENTATION_CSS + `
 @keyframes ns-pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .ns-modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50;overscroll-behavior:contain}
 .ns-modal[hidden]{display:none}
-.ns-modal-card{background:#fff;border-radius:12px;max-width:560px;width:92%;max-height:80vh;overflow:auto;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.25);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ns-modal-card{background:#fff;border-radius:12px;box-sizing:border-box;max-width:min(560px,calc(100vw - 2rem));width:100%;max-height:calc(100dvh - 2rem);overflow:auto;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.25);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .ns-modal-card h4{margin:0 0 4px;font-size:16px}
 .ns-modal-card .ns-mrole{font-size:12px;color:var(--ns-muted,#888);margin-bottom:12px}
 .ns-modal-card h5{margin:14px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ns-muted,#888)}
 .ns-modal-card pre{white-space:pre-wrap;background:#f6f7f9;border-radius:8px;padding:10px;font-size:12px;line-height:1.4;margin:0}
 .ns-mact{font-size:12px;border-left:3px solid var(--ns-border,#ddd);padding:4px 8px;margin:4px 0;background:#fafafa;border-radius:4px}
 .ns-modal-close{float:right;border:0;background:transparent;font-size:20px;cursor:pointer;color:#888;line-height:1}
-.ns-consent{background:#fffbeb;border:1px solid #f59e0b;max-width:95%}
+.ns-consent{background:#fffbeb;border:1px solid #f59e0b;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 .ns-consent-title{font-size:14px;margin-bottom:2px}
 .ns-consent-sub{font-size:12px;color:var(--ns-muted,#92704a);font-family:ui-monospace,monospace;margin-bottom:6px}
 .ns-consent-req{font-size:12px;font-style:italic;color:#555;margin-bottom:8px}
-.ns-consent-actions{display:flex;gap:8px}
+.ns-consent-actions{display:flex;gap:8px;flex-wrap:wrap}
 .ns-consent-actions button{padding:6px 14px;border:0;border-radius:8px;background:var(--ns-primary,#2563eb);color:#fff;font-weight:600;cursor:pointer;font-size:13px}
 .ns-consent-actions button.ghost{background:transparent;color:#b45309;border:1px solid #f59e0b}
 .ns-consent-done{font-weight:700;color:#166534}
@@ -259,7 +259,7 @@ fieldset.ns-w-row{min-width:0;margin:0;padding:0;border:0}
 .ns-llmbadge.real{background:#dcfce7;color:#166534;border:1px solid #16a34a}
 .ns-llmbadge.pending{background:#e0f2fe;color:#075985;border:1px solid #38bdf8}
 .ns-llmbadge.error{background:#fee2e2;color:#991b1b;border:1px solid #ef4444}
-.ns-chat{display:flex;flex-direction:column;border:1px solid var(--ns-border,#e2e2e2);border-radius:10px;overflow:hidden;min-height:0}
+.ns-chat{display:flex;flex-direction:column;border:1px solid var(--ns-border,#e2e2e2);border-radius:10px;overflow:hidden;min-height:0;max-width:100%;box-sizing:border-box}.ns-msg{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}.ns-peer-reply div{white-space:pre-wrap;overflow-wrap:anywhere}
 .ns-msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .ns-msg{max-width:85%;padding:8px 12px;border-radius:var(--ns-radius,12px);white-space:pre-wrap;line-height:1.4}
 .ns-msg.user{align-self:flex-end;background:var(--ns-user-bg,var(--ns-primary,#2563eb));color:var(--ns-user-fg,#fff)}

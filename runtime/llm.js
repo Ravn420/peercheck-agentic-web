@@ -4,6 +4,7 @@
 import { assertModelForRouter, normalizeModelName } from "./model.js";
 import { ProviderError } from "./provider-error.js";
 import { ProviderHttpError } from "./provider-http-error.js";
+import { peerReplyText } from "./peer-relay.js";
 
 function hostOf(url) {
   try { return new URL(url).host; } catch { return url || "?"; }
@@ -60,9 +61,11 @@ export function browserMockCompletion(messages = [], tools = []) {
       model: "neuro-san-mock-browser",
     };
   }
-  const results = messages.filter((m) => m?.role === "tool").map((m) => String(m.content || ""));
-  const content = results.length
-    ? `(mock summary) Based on the tools I consulted: ${results.join(" ").slice(0, 1200)}`
+  const results = messages.filter((m) => m?.role === "tool")
+    .map((m) => peerReplyText(m.content)).filter(Boolean);
+  const joined = results.join(" ").replace(/\s+/g, " ").trim();
+  const content = joined
+    ? `(mock summary) Based on the tools I consulted: ${joined.length > 1200 ? joined.slice(0, 1200).replace(/\s+\S*$/, "") + "…" : joined}`
     : "(mock) I have no grounded tool output to summarize for this request.";
   return { content, toolCalls: [], finishReason: "stop", usage: null, model: "neuro-san-mock-browser" };
 }
