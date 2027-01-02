@@ -344,6 +344,21 @@ export function supplyDecision(currentState = state, reference = "peer_under_tes
 }
 
 /**
+ * Result predicates (single source; app.js renders, state.js decides).
+ * Terminal = BLOCK or UNREADABLE: stopped, nothing sent, no approval.
+ * nothingRequested = peer asked for no personal details at all (e.g.
+ * PlateletFlow 0/0/0/0): approval copy must not claim a counter-offer.
+ */
+export function isTerminalResult(result) {
+  return !!result && (result.verdict === "BLOCK" || result.displayState === "UNREADABLE");
+}
+export function nothingRequested(result) {
+  return !!result && result.verdict === "ALLOW"
+    && !(result.asks || []).length && !(result.share || []).length
+    && !(result.withheld || []).length && !(result.blocked || []).length;
+}
+
+/**
  * Done-step reply line (pure): a received reply never hides a fresh error
  * from the same ask. Partial runs say so, with the error disclosed.
  */

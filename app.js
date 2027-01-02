@@ -18,6 +18,7 @@ import {
   resultCounts, resultCountsLine, beginCheck, isCurrentCheck,
   captureProceedBinding, clearProceedBinding, verifyProceedBinding,
   crossingAllowed, doneReplyLine, verdictLabel,
+  isTerminalResult, nothingRequested,
 } from "./state.js";
 import { setStage as motionSetStage, enterVerdict, stampReceipt, renderReceiptStrip } from "./design-motion.js";
 
@@ -309,11 +310,6 @@ const listsFor = (result) => (result === state.lastResult ? currentShareLists(st
 /** Shared counts (state.js resultCounts) for the visitor's current toggles. */
 const countsFor = (result, lists = null) =>
   resultCounts(result, result ? (lists || listsFor(result)).share : []);
-/** Peer asked for no personal details at all (e.g. PlateletFlow 0/0/0/0):
- *  approval copy must not claim a counter-offer / reduced answers. */
-const nothingRequested = (result) => !!result && result.verdict === "ALLOW"
-  && !(result.asks || []).length && !(result.share || []).length
-  && !(result.withheld || []).length && !(result.blocked || []).length;
 
 // --- Verdict rendering ----------------------------------------------------------
 /**
@@ -1161,14 +1157,14 @@ function updateNegotiationCard(result = state.lastResult) {
   document.querySelectorAll("[data-neg-status]").forEach((n) => {
     n.textContent = !result
       ? "Ready — no check run yet · No data sent"
-      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped — nothing sent · no approval needed"
+      : isTerminalResult(result) ? "Stopped — nothing sent · no approval needed"
       : state.binding?.proceedConsent ? "Approved — peer released to the pilot"
       : nothingRequested(result) ? "No personal details requested — nothing sent"
       : "Counter-offer ready — not sent";
   });
   document.querySelectorAll("[data-neg-ready-text]").forEach((n) => {
     n.textContent = !result ? "Ready to check"
-      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "Stopped"
+      : isTerminalResult(result) ? "Stopped"
       : state.binding?.proceedConsent ? "Approved" : "Ready to review";
   });
   document.querySelectorAll("[data-neg-foot]").forEach((n) => {
@@ -1204,13 +1200,13 @@ function updateNegotiationCard(result = state.lastResult) {
   if (card) {
     card.dataset.verdict = verdict;
     card.dataset.state = !result ? "ready"
-      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked" : "checked";
+      : isTerminalResult(result) ? "blocked" : "checked";
     card.dataset.pcStage = !result ? "choose"
-      : verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked" : "verdict";
+      : isTerminalResult(result) ? "blocked" : "verdict";
     card.dataset.pcApproved = String(!!state.binding?.proceedConsent);
   }
   if (result) {
-    motionStage(verdict === "BLOCK" || verdict === "UNREADABLE" ? "blocked"
+    motionStage(isTerminalResult(result) ? "blocked"
       : state.binding?.proceedConsent ? "approve" : "verdict", motionApproved());
   }
 }
@@ -1426,7 +1422,7 @@ function guidedCheckFailed(message) {
 }
 function guidedRenderActions(step) {
   const result = state.lastResult;
-  const terminal = result && (result.verdict === "BLOCK" || result.displayState === "UNREADABLE");
+  const terminal = isTerminalResult(result);
   const pending = state.guided.pendingCheck;
   const checking = state.guided.awaitingResult === true;
   const actions = [];
@@ -1469,7 +1465,7 @@ function guidedRenderActions(step) {
 function guidedSummaryRows(result) {
   const counts = countsFor(result);
   const box = el("div", "guided-summary-rows");
-  const blocked = result.verdict === "BLOCK" || result.displayState === "UNREADABLE";
+  const blocked = isTerminalResult(result);
   const rows = nothingRequested(result) ? [
     ["No personal details requested", "Nothing to counter-offer — nothing sent"],
     ["0 withheld", "Withheld — never sent"],
@@ -1510,7 +1506,7 @@ function guidedOnResult(result) {
   // check) updates the card but never jumps past Consent; a redirect
   // re-consent armed before render likewise stays on step 2.
   if (!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom) return;
-  const terminal = result.verdict === "BLOCK" || result.displayState === "UNREADABLE";
+  const terminal = isTerminalResult(result);
   setGuided({
     terminal, resultId: result.id,
     pendingCheck: null, awaitingResult: false, consentError: null,
@@ -1607,7 +1603,7 @@ function guidedGo(step) {
     guidedMove(verdictBox, panel);
     const proceedBox = $("proceed-box");
     if (proceedBox) proceedBox.style.display = "none"; // Proceed/Decline only step 4
-    if (result && (result.verdict === "BLOCK" || result.displayState === "UNREADABLE")) {
+    if (isTerminalResult(result)) {
       const term = el("div", "guided-terminal");
       term.append(el("p", "approval-heading", "Stopped — nothing sent · no approval needed"),
         el("p", null, "Nothing was sent and no peer was released."));

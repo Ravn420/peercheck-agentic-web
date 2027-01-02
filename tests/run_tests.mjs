@@ -13,6 +13,7 @@ import { runSampleCheck, runUrlCheck } from "../check-runner.js";
 import {
   state, recordResult, recordCheckConsent, recordProceedConsent,
   clearProceedConsent, supplyDecision, snapshot, doneReplyLine, verdictLabel,
+  isTerminalResult, nothingRequested,
 } from "../state.js";
 import { AssistantMount } from "../site.js";
 import { checkPeerAction, summariseResult, registerActions } from "../site-actions.js";
@@ -1725,7 +1726,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes('guidedAction("Review approval", null, () => guidedGo(4))'));
   ok("demo screen: BLOCK/UNREADABLE terminal on Verdict, no approval",
     appJs.includes('"Stopped \u2014 nothing sent \u00b7 no approval needed"') &&
-    appJs.includes('result.verdict === "BLOCK" || result.displayState === "UNREADABLE"'));
+    appJs.includes('isTerminalResult(result)'));
   ok("demo screen: in-flow >=56px actions, phone full-bleed, no obscuring",
     stylesCss.includes(".guided-actions button{min-height:56px") &&
     stylesCss.includes("body.demo-active .demo-screen{flex:1 1 auto;min-height:0;display:flex;") &&
@@ -1992,6 +1993,13 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
 {
   const relay8 = await import("../runtime/peer-relay.js");
   const runner8 = await import("../runtime/runner.js");
+  ok("state predicates: terminal + nothing-requested single source",
+    isTerminalResult({ verdict: "BLOCK" }) && isTerminalResult({ verdict: "ALLOW", displayState: "UNREADABLE" })
+    && !isTerminalResult({ verdict: "ALLOW" }) && !isTerminalResult(null)
+    && nothingRequested({ verdict: "ALLOW", asks: [], share: [], withheld: [], blocked: [] })
+    && !nothingRequested({ verdict: "ALLOW", asks: ["suburb"], share: ["suburb"], withheld: [], blocked: [] })
+    && !nothingRequested({ verdict: "ALLOW-LESS", asks: [], share: [], withheld: [], blocked: [] })
+    && !readText("app.js").includes('verdict === "BLOCK" || verdict === "UNREADABLE"'));
   // 2. Verdict label single source.
   ok("verdict label: ALLOW coarse/nothing is ALLOW COARSE ONLY everywhere",
     verdictLabel({ verdict: "ALLOW", share: [], withheld: [], blocked: [] }) === "ALLOW COARSE ONLY"
