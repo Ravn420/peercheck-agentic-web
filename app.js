@@ -17,7 +17,7 @@ import {
   GUIDED_STEPS, guidedStepAllowed, setGuided,
   resultCounts, resultCountsLine, beginCheck, isCurrentCheck,
   captureProceedBinding, clearProceedBinding, verifyProceedBinding,
-  crossingAllowed, doneReplyLine,
+  crossingAllowed, doneReplyLine, verdictLabel,
 } from "./state.js";
 import { setStage as motionSetStage, enterVerdict, stampReceipt, renderReceiptStrip } from "./design-motion.js";
 
@@ -155,13 +155,31 @@ const freshCrossingNode = (selector, textIncludes) => {
 const motionApproved = () => !!crossingCapture?.crossed && crossingAllowed({
   capture: crossingCapture, binding: state.binding, result: state.lastResult, freshEvent: true,
 });
+let crossingTraceHooked = false;
+/** Record actual peer/partner reply trace entries for the armed result.
+ *  Entries are stamped with the armed resultId at capture time, so Done
+ *  counts exactly this run's replies (chained partner included) even if
+ *  the chat bubble is deduped, removed or reattached before Done. */
+function hookCrossingTrace() {
+  if (crossingTraceHooked || !state.engine?.trace?.addEventListener) return;
+  crossingTraceHooked = true;
+  state.engine.trace.addEventListener("event", (e) => {
+    const d = e.detail;
+    if (!crossingCapture || !d) return;
+    if (d.kind !== "peer_reply" && d.kind !== "partner_reply") return;
+    if (crossingCapture.resultId !== state.binding?.resultId) return;
+    crossingCapture.peerEvents.push({ ...d, resultId: crossingCapture.resultId });
+  });
+}
 /** Baseline existing consent/reply nodes and bind crossing to this result. */
 function armCrossing() {
+  hookCrossingTrace();
   crossingCapture = {
     resultId: state.binding?.resultId ?? null,
     origin: state.binding?.origin || state.lastResult?.origin || null,
     baseline: new Set(document.querySelectorAll(".ns-consent-done, .ns-peer-reply, .ns-turn-error")),
     crossed: false,
+    peerEvents: [],
   };
 }
 const disarmCrossing = () => { crossingCapture = null; };
@@ -303,7 +321,7 @@ const nothingRequested = (result) => !!result && result.verdict === "ALLOW"
  * to the dedicated aria-live region (not the whole subtree, which screen
  * readers would dump or skip); returns the focusable heading.
  */
-function renderHero({ verdict, eyebrow, checkpoint, label, summary, extra }) {
+function renderHero({ verdict, eyebrow, checkpoint, label, summary, extra, displayVerdict = verdict }) {
   verdictBox.replaceChildren();
   verdictBox.dataset.verdict = verdict;
   verdictSummary.textContent = summary;
@@ -312,7 +330,7 @@ function renderHero({ verdict, eyebrow, checkpoint, label, summary, extra }) {
   const heading = el("h3", "verdict-title");
   heading.tabIndex = -1;
   heading.append(
-    el("span", "verdict-word", `${VERDICT_META[verdict]?.icon ?? "◇"} ${verdict}`),
+    el("span", "verdict-word", `${VERDICT_META[verdict]?.icon ?? "◇"} ${displayVerdict}`),
     el("span", "verdict-checkpoint", checkpoint),
   );
   hero.append(heading, el("p", "verdict-peer", label));
@@ -328,10 +346,12 @@ function render(result, { focusHeading = false } = {}) {
     ? resultCountsLine(result, listsFor(result).share) : null;
   const heading = renderHero({
     verdict: result.verdict,
+    displayVerdict: verdictLabel(result),
     eyebrow: meta.eyebrow,
-    checkpoint: meta.checkpoint,
+    // "ALLOW COARSE ONLY" already carries the checkpoint words; don't repeat.
+    checkpoint: verdictLabel(result) === "ALLOW COARSE ONLY" ? "" : meta.checkpoint,
     label: result.label,
-    summary: `${result.verdict}. ${counts ? counts + ". " : ""}Details below.`,
+    summary: `${verdictLabel(result)}. ${counts ? counts + ". " : ""}Details below.`,
     extra: (hero) => {
       const privateCount = result.withheld.filter((entry) => !entry.counter).length + result.blocked.length;
       const decision = result.verdict === "ALLOW-LESS"
@@ -349,7 +369,7 @@ function render(result, { focusHeading = false } = {}) {
       const ringCore = el("div", "airlock-ring-core");
       ringCore.append(
         el("span", "ring-symbol", meta.icon),
-        el("span", "ring-label", result.verdict),
+        el("span", "ring-label", verdictLabel(result)),
         el("span", "ring-sub", meta.ringSub),
       );
       ring.append(ringCore);
@@ -499,7 +519,7 @@ function renderReceipt(result, lists = listsFor(result)) {
     el("span", "receipt-stamp", result.verdict === "BLOCK" ? "⬣ NO DATA SENT ✓" : "◐ WITHHELD ✓"));
   const rows = [
     ["Peer", result.peerUrl || result.label],
-    ["Verdict", result.displayState || result.verdict],
+    ["Verdict", verdictLabel(result)],
     ["Requested fields", result.asks.length ? labelList(result.asks) : "nothing personal found in its published files"],
     ["You would share", result.verdict === "BLOCK" ? "nothing — blocked" : shareListText(share)],
     ["Withheld", withheld.length
@@ -608,7 +628,7 @@ async function checkSample({ focusHeading = false } = {}) {
     if (!recordResult(run.result, { peerUrl: run.peerUrl, sample: sampleId, origin: run.result.origin, checkConsent: "sample", checkSeq: seq })) return false;
     clearStoredPeerLink();
     render(run.result, { focusHeading });
-    setBusy(false, `Checked ${run.result.label}: ${run.result.verdict}. Nothing outside this site was contacted.`);
+    setBusy(false, `Checked ${run.result.label}: ${verdictLabel(run.result)}. Nothing outside this site was contacted.`);
     return true;
   } catch (error) {
     if (isStale()) return false;
@@ -665,7 +685,7 @@ async function checkTyped(typed, origin) {
       if (state.guided.open) guidedGo(2); else openModal(consentDialog);
       return false;
     }
-    setBusy(false, `Checked ${origin}: ${run.result.verdict}. Origins contacted: ${run.result.originsContacted.join(", ")}.`);
+    setBusy(false, `Checked ${origin}: ${verdictLabel(run.result)}. Origins contacted: ${run.result.originsContacted.join(", ")}.`);
     return true;
   } catch (error) {
     if (!isCurrentCheck(seq)) return false;
@@ -1118,7 +1138,7 @@ function updateNegotiationCard(result = state.lastResult) {
     n.textContent = "Peer site";
   });
   document.querySelectorAll("[data-neg-verdict]").forEach((n) => {
-    n.textContent = verdict || "Not checked yet";
+    n.textContent = result ? verdictLabel(result) : "Not checked yet";
   });
   document.querySelectorAll("[data-neg-pill]").forEach((n) => {
     const live = !!verdict && n.dataset.negPill === verdict;
@@ -1612,12 +1632,18 @@ function guidedGo(step) {
   }
   if (step === 6) {
     const counts = countsFor(result);
-    // Done honesty from the crossing trace only: a real reply (kind=reply)
-    // bound to this result. The "No peer reply was received." bubble and
-    // stale nodes never count.
-    const peerReply = crossingCapture?.peerReply === true
-      && crossingCapture.resultId === result?.id
+    // Done honesty from the crossing trace only: actual peer/partner reply
+    // trace entries bound to this resultId (chained partner replies and a
+    // verbatim-relay marker included), or a captured fresh kind=reply node.
+    // The "No peer reply was received." bubble, model self-description and
+    // stale nodes/entries from another result never count. A captured reply
+    // still counts if its chat node was later removed or reattached.
+    const capturedReply = crossingCapture?.peerReply === true
+      && crossingCapture.resultId === result?.id;
+    const peerReplyNode = crossingCapture?.resultId === result?.id
       ? freshCrossingNode('.ns-peer-reply[data-peer-reply-kind="reply"]') : null;
+    const peerEvents = crossingCapture?.resultId === result?.id
+      ? (crossingCapture.peerEvents || []) : [];
     // A fresh error from this ask is disclosed on Done even when a reply
     // also landed (partial run) — never a clean "received" over an error.
     const askError = crossingCapture?.resultId === result?.id
@@ -1625,11 +1651,13 @@ function guidedGo(step) {
     panel.replaceChildren(el("h3", null, "Done"));
     const summary = el("div", "guided-done-summary");
     summary.append(
-      el("p", null, result ? `Verdict: ${result.displayState || result.verdict} — ${result.label}` : "No verdict."),
+      el("p", null, result ? `Verdict: ${verdictLabel(result)} — ${result.label}` : "No verdict."),
       el("p", null, nothingRequested(result)
         ? "No personal details were requested — nothing personal shared"
         : `${counts.reduced} reduced · ${counts.withheld} withheld · ${counts.exact} exact as asked`),
-      el("p", null, doneReplyLine({ peerReply: !!peerReply, errorText: askError?.textContent || "" })),
+      el("p", null, doneReplyLine({ peerReply: capturedReply || !!peerReplyNode,
+        events: peerEvents, resultId: result?.id ?? null,
+        errorText: askError?.textContent || "" })),
       el("p", "note", counts.exact === 0 ? "No exact values as asked were sent." : "See the receipt for exactly what was shared."));
     panel.append(summary);
   }
@@ -1833,7 +1861,8 @@ new MutationObserver(() => {
   crossingCapture.crossed = true;
   if (replied) crossingCapture.peerReply = true;
   motionStage(replied ? "done" : "ask", true);
-}).observe($("agent-app"), { childList: true, subtree: true });
+}).observe($("agent-app"), { childList: true, subtree: true,
+  attributes: true, attributeFilter: ["class", "data-peer-reply-kind"] });
 // Land mid-rehearsal: auto-run the picked LABELLED SYNTHETIC sample
 // (same-origin bundled files, 0 external requests, no consent needed,
 // nothing sent) so the hero card shows that real checked counter-offer

@@ -7,6 +7,8 @@
 // across results.
 
 import { FIELD_RULES } from "./peercheck-negotiate.js";
+import { hasPeerReplyEvent } from "./runtime/peer-relay.js";
+export { verdictLabel } from "./peercheck-negotiate.js";
 
 export const state = {
   pickedSample: "good-peer",
@@ -345,10 +347,17 @@ export function supplyDecision(currentState = state, reference = "peer_under_tes
  * Done-step reply line (pure): a received reply never hides a fresh error
  * from the same ask. Partial runs say so, with the error disclosed.
  */
-export function doneReplyLine({ peerReply = false, errorText = "" } = {}) {
+export function doneReplyLine({ peerReply = false, events = null, resultId = null, errorText = "" } = {}) {
   const err = String(errorText || "").replace(/^⚠️\s*/, "").replace(/\s+/g, " ").trim().slice(0, 220);
-  if (peerReply && err) return `Peer reply received — see the Ask step chat. An error also occurred during the ask, so treat this run as partial: ${err}`;
-  if (peerReply) return "Peer reply received — see the Ask step chat.";
+  // Count actual peer/partner reply trace entries bound to this result
+  // (chained partner replies included; kind/status variants normalised in
+  // peer-relay.js). Model self-description, declined/skipped/error entries
+  // and replies bound to another result never count.
+  const traced = Array.isArray(events)
+    && events.some((e) => hasPeerReplyEvent(e, { resultId }));
+  const replied = peerReply === true || traced;
+  if (replied && err) return `Peer reply received — see the Ask step chat. An error also occurred during the ask, so treat this run as partial: ${err}`;
+  if (replied) return "Peer reply received — see the Ask step chat.";
   if (err) return `No peer reply was received. Error during the ask: ${err}`;
   return "No peer reply was received.";
 }

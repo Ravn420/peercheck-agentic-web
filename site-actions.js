@@ -10,7 +10,7 @@
 import { explainVerdict, SAMPLES } from "./checker.js";
 import { runSampleCheck, runUrlCheck } from "./check-runner.js";
 import { classifyTargetUrl } from "./peer-fetch.js";
-import { state, snapshot, recordResult, consentFor, clearStoredPeerLink, currentShareLists } from "./state.js";
+import { state, snapshot, recordResult, consentFor, clearStoredPeerLink, currentShareLists, verdictLabel } from "./state.js";
 
 /** Compact, capped result for tool output: peer text stays data, never markup. */
 export function summariseResult(result) {
@@ -21,6 +21,7 @@ export function summariseResult(result) {
   return {
     ok: true,
     verdict: result.verdict,
+    verdictLabel: verdictLabel(result),
     label: result.label,
     synthetic: result.synthetic,
     sample: result.sample,

@@ -15,7 +15,7 @@ import { parseAgentResponse, agentPresentationContext, normalizePresentation, co
 import { applyPendingSteering, runInterruptibleModelCall } from "./turn-control.js";
 import { assertModelForRouter, effectiveModel } from "./model.js";
 import { RemoteRegistry } from "./remote.js";
-import { capPeerText, isPeerReply, NO_PEER_REPLY, peerReplyText } from "./peer-relay.js";
+import { capPeerText, directPeerQuestion, isPeerReply, NO_PEER_REPLY, peerReplyText } from "./peer-relay.js";
 
 let invocationSequence = 0;
 
@@ -672,11 +672,20 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
   }
 
   if (entry.kind === "remote") {
-    // Deterministic relay capture: only the released peer_under_test call is
-    // recorded for code-rendered relay (peer-relay.js); chained partner calls
-    // inside the peer are not. BLOCK peers are never supplied, so no note.
+    // Deterministic relay capture (peer-relay.js): the released
+    // peer_under_test call is recorded, and so is a successful chained
+    // partner call inside the peer (status "partner-reply", chained: true)
+    // so Done counts an actual partner reply even if the outer call then
+    // errors or a later entry is "none". Partner declines/skips/errors are
+    // NOT noted as replies. BLOCK peers are never supplied, so no note.
     const relayPeer = entry.label === "peer_under_test";
-    const notePeerReply = (fields) => { if (relayPeer) ctx.trace.note("peer_reply", { parent: parentSpan, origin: ctx.displayOrigin, ...fields }); };
+    const chainedPartner = !relayPeer && !ctx.isTop;
+    const notePeerReply = (fields) => {
+      if (relayPeer || (chainedPartner && fields.status === "partner-reply")) {
+        ctx.trace.note("peer_reply", { parent: parentSpan, origin: ctx.displayOrigin,
+          label: entry.label || null, chained: chainedPartner, ...fields });
+      }
+    };
     const requestText = argsToText(args);
     const host = hostOfUrl(entry.url);
     const parsed = parseExternalAgent(entry.url, ctx.baseOrigin);
@@ -752,7 +761,8 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
       notePeerReply({ peerOrigin: host, status: "none" });
       throw err;
     }
-    notePeerReply({ peerOrigin: host, status: "reply", text: capPeerText(result) });
+    notePeerReply({ peerOrigin: host,
+      status: relayPeer ? "reply" : "partner-reply", text: capPeerText(result) });
     // Keep only the fields this agent accepts back (allow.from_downstream). They join this
     // call's sly_data, never the text the model reads. "__proto__" would change the
     // object's prototype instead of adding a field, so it is skipped.
@@ -781,8 +791,11 @@ function agentModel(ctx, spec) {
 // directly — supplyDecision still gates release (BLOCK/unconsented supply
 // null), dispatchToolCall still shows the contact-consent card before any
 // cross-origin peer run, and the outbound share filter still scrubs the
-// request. The visitor's exact turn text is sent (shown on the consent
-// card), never a guide-model paraphrase. Only the top site's pilot agent
+// request. The visitor's direct question is sent (shown on the consent
+// card), never a guide-model paraphrase and never a meta-instruction like
+// "ask the peer ... and relay the reply" (directPeerQuestion strips that
+// frame deterministically; ordinary questions pass verbatim). Only the
+// top site's pilot agent
 // with a peer_under_test tool is intercepted; partner networks are not.
 export function isDeterministicPilot(ctx, agentName) {
   const spec = ctx.network?.getAgentSpec?.(agentName);
@@ -801,7 +814,7 @@ export async function runDeterministicPilot(ctx, userText, parentSpan, chain) {
     invocation: ctx.invocation, isTopFrontMan: false,
   });
   try {
-    const request = String(ctx.turnUserText || userText || "").trim();
+    const request = directPeerQuestion(String(ctx.turnUserText || userText || "").trim());
     const raw = await dispatchToolCall(ctx,
       { kind: "link", reference: "peer_under_test", callerSpec: spec },
       { request }, span, chain);

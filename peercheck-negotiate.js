@@ -75,6 +75,24 @@ const COVERED_BY = {
 const verdictFor = (blocked, withheld) =>
   blocked.length ? "BLOCK" : withheld.length ? "ALLOW-LESS" : "ALLOW";
 
+/**
+ * THE display label for a verdict (heading, Done, receipt, card, status,
+ * explanation all use this — never render result.verdict raw). ALLOW means
+ * coarse-only or nothing personal by construction; the label says so
+ * exactly: "ALLOW COARSE ONLY". Defensive: an ALLOW whose share list somehow
+ * held a non-coarse field, or with withheld/blocked entries, stays plain
+ * "ALLOW" rather than claiming coarse-only. ALLOW-LESS/BLOCK unchanged.
+ */
+export function verdictLabel(result) {
+  if (!result) return "";
+  if (result.displayState === "UNREADABLE") return "UNREADABLE";
+  if (result.verdict !== "ALLOW") return result.verdict || "";
+  const coarseOnly = !(result.withheld || []).length
+    && !(result.blocked || []).length
+    && (result.share || []).every((f) => FIELD_RULES[f]?.level === "coarse");
+  return coarseOnly ? "ALLOW COARSE ONLY" : "ALLOW";
+}
+
 export function negotiate(asks) {
   const share = [], withheld = [], blocked = [];
   const askSet = new Set(asks || []);

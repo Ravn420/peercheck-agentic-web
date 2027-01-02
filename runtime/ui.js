@@ -664,12 +664,20 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   // renders the relay block from these (peer-relay.js), never the model.
   let turnPeerEvents = [];
   trace.addEventListener("event", (e) => {
-    if (e.detail?.kind === "peer_reply") turnPeerEvents.push(e.detail);
+    if (e.detail?.kind === "peer_reply" || e.detail?.kind === "partner_reply") turnPeerEvents.push(e.detail);
   });
   function renderPeerRelay(modelText, turnFailed = false) {
     const block = decidePeerRelay({ events: turnPeerEvents, modelText, turnFailed });
     turnPeerEvents = [];
     if (!block) return;
+    if (block.deduped && currentBot) {
+      // Model already relayed the actual peer/partner text verbatim: no
+      // duplicate code bubble, but mark that bubble as the verified reply
+      // so crossing/Done counts it (kind=reply, never the none line).
+      currentBot.classList.add("ns-peer-reply");
+      currentBot.dataset.peerReplyKind = "reply";
+      return;
+    }
     const bubble = addBubble(msgs, "bot", "");
     bubble.classList.add("ns-peer-reply");
     bubble.dataset.peerReplyKind = block.kind; // Done counts only kind=reply, never the honest none line

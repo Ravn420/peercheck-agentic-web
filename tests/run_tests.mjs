@@ -12,7 +12,7 @@ import { classifyTargetUrl, fetchPeerArtifacts, fetchSampleArtifacts } from "../
 import { runSampleCheck, runUrlCheck } from "../check-runner.js";
 import {
   state, recordResult, recordCheckConsent, recordProceedConsent,
-  clearProceedConsent, supplyDecision, snapshot, doneReplyLine,
+  clearProceedConsent, supplyDecision, snapshot, doneReplyLine, verdictLabel,
 } from "../state.js";
 import { AssistantMount } from "../site.js";
 import { checkPeerAction, summariseResult, registerActions } from "../site-actions.js";
@@ -1139,12 +1139,13 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   const block = relay.decidePeerRelay({ events: ev, modelText: selfDesc });
   ok("relay: code block shows peer reply even when model self-describes",
     block?.kind === "reply" && block.text === reply && block.origin === "plateletflow-central.vercel.app");
-  ok("relay: dedupe when model already relayed verbatim",
-    relay.decidePeerRelay({ events: ev, modelText: `Peer reply: ${reply}` }) === null);
+  ok("relay: verbatim relay dedupes display but keeps reply evidence",
+    relay.decidePeerRelay({ events: ev, modelText: `Peer reply: ${reply}` })?.kind === "reply"
+    && relay.decidePeerRelay({ events: ev, modelText: `Peer reply: ${reply}` })?.deduped === true);
   ok("relay: no reply arrived -> honest line",
     relay.decidePeerRelay({ events: [{ peerOrigin: "x.example", status: "none" }], modelText: selfDesc })?.text
       === "No peer reply was received."
-    && relay.decidePeerRelay({ events: ev, modelText: "", turnFailed: true })?.kind === "none"
+    && relay.decidePeerRelay({ events: ev, modelText: "", turnFailed: true })?.kind === "reply"
     && relay.decidePeerRelay({ events: [{ status: "reply", text: "  " }], modelText: selfDesc })?.kind === "none"
     && relay.decidePeerRelay({ events: [{ status: "reply", text: "The user declined to contact x.example. Proceed without it." }], modelText: selfDesc })?.kind === "none");
   ok("relay: no peer call (BLOCK/not released/chat) -> no block",
@@ -1986,6 +1987,125 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     && engine7.includes("ctx.turnUserText = userText"));
 }
 
+
+// --- Jay Chrome 0574f69: chained partner reply, ALLOW COARSE ONLY, meta ---
+{
+  const relay8 = await import("../runtime/peer-relay.js");
+  const runner8 = await import("../runtime/runner.js");
+  // 2. Verdict label single source.
+  ok("verdict label: ALLOW coarse/nothing is ALLOW COARSE ONLY everywhere",
+    verdictLabel({ verdict: "ALLOW", share: [], withheld: [], blocked: [] }) === "ALLOW COARSE ONLY"
+    && verdictLabel({ verdict: "ALLOW", share: ["suburb", "age_band"], withheld: [], blocked: [] }) === "ALLOW COARSE ONLY"
+    && verdictLabel({ verdict: "ALLOW-LESS", share: ["suburb"], withheld: [{ field: "phone_number", counter: null }], blocked: [] }) === "ALLOW-LESS"
+    && verdictLabel({ verdict: "BLOCK", share: [], withheld: [], blocked: ["api_key"] }) === "BLOCK"
+    && verdictLabel({ verdict: "ALLOW", share: ["phone_number"], withheld: [], blocked: [] }) === "ALLOW"
+    && explainVerdict({ ok: true, verdict: "ALLOW", share: [], withheld: [], blocked: [], findings: [] })
+      .startsWith("ALLOW COARSE ONLY:"));
+  const app8 = readText("app.js");
+  ok("verdict label wired: heading, Done, receipt, card, ring, status",
+    (app8.match(/verdictLabel\(/g) || []).length >= 8
+    && app8.includes("displayVerdict: verdictLabel(result)")
+    && app8.includes('["Verdict", verdictLabel(result)]')
+    && app8.includes("Verdict: ${verdictLabel(result)}")
+    && !app8.includes("result.displayState || result.verdict"));
+  // 3. Meta prompt -> direct peer question; ordinary preserved verbatim.
+  const dq = relay8.directPeerQuestion;
+  ok("meta prompt: ask-peer/relay frames become the direct question",
+    dq("Ask the peer what it offers and relay its reply to me") === "What do you offer?"
+    && dq("Ask peercheck to ask the peer: What can your agents do? Relay the reply.") === "What can your agents do?"
+    && dq("Call the peer once and ask whether it needs any personal details, then relay the answer") === "Do you need any personal details?"
+    && dq("Ask the peer to describe what it offers and relay the reply") === "Describe what you offer."
+    && dq("Please ask the released peer about its inventory levels and relay back") === "Tell me about your inventory levels."
+    && dq("Ask the peer if transfers are coordinated by region and relay the reply") === "Transfers are coordinated by region?"
+    && dq("Ask the peer how relay handoffs work and relay the reply") === "How do relay handoffs work?");
+  ok("meta prompt: ordinary questions verbatim, relay word is safe",
+    dq("What can your agents do?") === "What can your agents do?"
+    && dq("How does relay racing work?") === "How does relay racing work?"
+    && dq("What are the relay rules for handoffs?") === "What are the relay rules for handoffs?"
+    && dq("Ask me about relay settings") === "Ask me about relay settings");
+  // 1. Trace variants: chained partner counts; self-desc/none/error/other
+  // result never do; later none does not erase an arrived reply.
+  const partnerEv = { kind: "peer_reply", status: "partner-reply", chained: true,
+    label: "partner_agent", peerOrigin: "partner.example",
+    text: "Partner: 12-hour stockout risk is low.", resultId: "r1" };
+  ok("done trace: chained partner reply counts, bound to resultId",
+    doneReplyLine({ events: [partnerEv], resultId: "r1" })
+      === "Peer reply received — see the Ask step chat."
+    && doneReplyLine({ events: [{ ...partnerEv, kind: "partner_reply", status: "received" }], resultId: "r1" })
+      .startsWith("Peer reply received")
+    && doneReplyLine({ events: [partnerEv, { kind: "peer_reply", status: "none", resultId: "r1" }], resultId: "r1" })
+      .startsWith("Peer reply received")
+    && doneReplyLine({ events: [partnerEv], resultId: "other" })
+      === "No peer reply was received.");
+  ok("done trace: no-reply/error/self-desc never count, error disclosed",
+    doneReplyLine({ events: [{ kind: "peer_reply", status: "none", resultId: "r1" }], resultId: "r1" })
+      === "No peer reply was received."
+    && doneReplyLine({ events: [{ kind: "peer_reply", status: "reply", resultId: "r1",
+        text: "The user declined to contact partner.example. Proceed without it." }], resultId: "r1" })
+      === "No peer reply was received."
+    && doneReplyLine({ events: [partnerEv], resultId: "r1", errorText: "timeout after reply" })
+      .includes("treat this run as partial: timeout after reply")
+    && relay8.decidePeerRelay({ events: [partnerEv, { status: "none" }], modelText: "summary" })?.kind === "reply");
+  // Chained e2e (mock): meta prompt -> card shows direct question -> peer
+  // chains to partner (second card) -> partner reply traced -> guide relays
+  // outer reply verbatim (dedupe) -> Done still counts it.
+  const seen8 = { consent: [], peerRequests: [], partnerRequests: [], peerEvents: [] };
+  const specs8 = {
+    peercheck_guide: { instructions: "guide", tools: ["handshake_pilot"] },
+    handshake_pilot: { instructions: "pilot", tools: ["website_get_peercheck_state", "peer_under_test"] },
+  };
+  const ctx8 = {
+    isTop: true, frontMan: "peercheck_guide", displayOrigin: "peercheck.example",
+    baseOrigin: "https://peercheck.example/", slyData: {}, mock: false,
+    turnUserText: "Ask the peer what it offers and relay its reply to me",
+    network: { name: "peercheck", config: {}, getAgentSpec: (n) => specs8[n] || null,
+      findFrontMan: () => "peercheck_guide" },
+    trace: { start: () => ({}), end: () => {}, fail: () => {}, update: () => {},
+      note: (kind, fields) => { if (kind === "peer_reply") seen8.peerEvents.push({ kind, ...fields }); } },
+    composition: { remoteCalls: 0, peerCalls: new Map(), maxRemoteCalls: 4,
+      maxCallsPerPeer: 1, agentCalls: 0, maxAgentCalls: 24, deadline: Date.now() + 90000 },
+    resolveLink: async () => "https://plateletflow.example/plateletflow",
+    requestConsent: async (info) => { seen8.consent.push(info); return "allow"; },
+    resolveRemote: async (url) => url.includes("partner.example")
+      ? { invoke: async (req) => { seen8.partnerRequests.push(req.user_message.text);
+          return { result: "Partner: stockout risk is low; transfer Center B first.", slyData: {} }; } }
+      : { invoke: async (req) => {
+          seen8.peerRequests.push(req.user_message.text);
+          const peerCtx = { ...ctx8, isTop: false, frontMan: "platelet_guide",
+            displayOrigin: "plateletflow.example", baseOrigin: "https://plateletflow.example/",
+            slyData: {} };
+          const partnerText = await runner8.dispatchToolCall(peerCtx,
+            { kind: "remote", url: "https://partner.example/partner", label: "partner_agent", callerSpec: {} },
+            { request: "What is the stockout risk?" }, {}, ["peercheck", "plateletflow"]);
+          return { result: "PlateletFlow summary. " + partnerText, slyData: {} };
+        } },
+    externalRunner: async (local, agentName, userText, parentSpan, chain, helpers) => {
+      const results = await helpers.executeToolCalls(local,
+        [{ id: "c1", name: "handshake_pilot", args: { request: "paraphrased" },
+           entry: { kind: "agent", ref: "handshake_pilot" } }], parentSpan, chain);
+      return "Peer reply: " + results[0].content; // verbatim relay (dedupe case)
+    },
+  };
+  const guide8 = await runner8.runAgent(ctx8, "peercheck_guide",
+    ctx8.turnUserText, {}, ["peercheck"]);
+  ok("chained e2e: first card + peer get direct question, not meta-instruction",
+    seen8.consent.length === 2
+    && seen8.consent[0].requestText === "What do you offer?"
+    && seen8.peerRequests.join() === "What do you offer?"
+    && seen8.partnerRequests.join() === "What is the stockout risk?");
+  ok("chained e2e: partner + outer replies traced, verbatim relay deduped",
+    seen8.peerEvents.some((e) => e.status === "partner-reply" && e.chained === true
+      && e.text.includes("stockout risk is low"))
+    && seen8.peerEvents.some((e) => e.status === "reply" && e.chained === false)
+    && relay8.sanitizeModelPeerLabel(guide8.text, seen8.peerEvents).startsWith("Peer reply:")
+    && relay8.decidePeerRelay({ events: seen8.peerEvents, modelText: guide8.text })?.deduped === true);
+  ok("chained e2e: Done counts chained reply bound to result",
+    doneReplyLine({ events: seen8.peerEvents.map((e) => ({ ...e, resultId: "r8" })), resultId: "r8" })
+      === "Peer reply received — see the Ask step chat."
+    && readText("runtime/ui.js").includes('currentBot.dataset.peerReplyKind = "reply"')
+    && app8.includes("crossingCapture.peerEvents.push")
+    && app8.includes("events: peerEvents, resultId: result?.id"));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

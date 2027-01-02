@@ -28,12 +28,12 @@
 // recognised and do not flag.
 
 import {
-  FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
+  FIELD_RULES, fieldLabel, negotiate, verdictLabel, extractAsksFromText,
   fieldForDeclaredName, scanInstructions, scanSecrets, buildOffer, cap,
   analyzePeerText,
 } from "./peercheck-negotiate.js";
 export {
-  VERDICTS, FIELD_RULES, fieldLabel, negotiate, extractAsksFromText,
+  VERDICTS, FIELD_RULES, fieldLabel, negotiate, verdictLabel, extractAsksFromText,
   fieldForDeclaredName, scanInstructions, scanSecrets, normalizePeerText,
   buildOffer, offerCounts, countsLine, OFFER_SCHEMA,
 } from "./peercheck-negotiate.js";
@@ -517,7 +517,10 @@ export function explainVerdict(result) {
   const shareText = result.share?.length ? result.share.map(fieldLabel).join(", ") : "nothing personal";
   if (result.verdict === "ALLOW") {
     const warns = (result.findings || []).filter((f) => f.status === "warn").length;
-    return `ALLOW: this peer only asks for coarse details (${shareText}), so sharing those is reasonable. Nothing exact leaves your browser.` +
+    return verdictLabel(result) + ": " + (result.share?.length
+      ? "this peer only asks for coarse details (" + shareText + "), so sharing those is reasonable."
+      : "this peer asked for no personal details, so nothing personal would be shared.")
+      + " Nothing exact leaves your browser." +
       (warns ? ` ${warns} warning(s) are listed on the receipt.` : "");
   }
   if (result.verdict === "ALLOW-LESS") {
