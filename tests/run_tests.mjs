@@ -26,6 +26,17 @@ const ok = (name, cond, extra = "") => {
 };
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), "utf8"));
 const readText = (p) => readFileSync(join(root, p), "utf8");
+// Shared pilot e2e fixtures: guide -> handshake_pilot -> peer_under_test.
+const pilotSpecs = {
+  peercheck_guide: { instructions: "guide", tools: ["handshake_pilot"] },
+  handshake_pilot: { instructions: "pilot", tools: ["website_get_peercheck_state", "peer_under_test"] },
+};
+const pilotTrace = (seen) => ({ start: () => ({}), end: () => {}, fail: () => {}, update: () => {},
+  note: (kind, fields) => { if (kind === "peer_reply") seen.peerEvents.push({ kind, ...fields }); } });
+const pilotComposition = () => ({ remoteCalls: 0, peerCalls: new Map(), maxRemoteCalls: 4,
+  maxCallsPerPeer: 1, agentCalls: 0, maxAgentCalls: 24, deadline: Date.now() + 90000 });
+const pilotNetwork = (specs) => ({ name: "peercheck", config: {},
+  getAgentSpec: (n) => specs[n] || null, findFrontMan: () => "peercheck_guide" });
 const stylesText = readText("styles.css");
 const appText = readText("app.js");
 const indexText = readText("index.html");
@@ -1912,20 +1923,14 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     && relay7.decidePeerRelay({ events: [], modelText: selfDesc7 }) === null);
   const mkCtx7 = ({ consent = "allow", released = true } = {}) => {
     const seen = { consent: [], peerRequests: [], peerEvents: [], pilotModelCalls: 0 };
-    const specs = {
-      peercheck_guide: { instructions: "guide", tools: ["handshake_pilot"] },
-      handshake_pilot: { instructions: "pilot", tools: ["website_get_peercheck_state", "peer_under_test"] },
-    };
+    const specs = pilotSpecs;
     const ctx = {
       isTop: true, frontMan: "peercheck_guide", displayOrigin: "peercheck.example",
       baseOrigin: "https://peercheck.example/", slyData: {}, mock: false,
       turnUserText: "What can your agents do?",
-      network: { name: "peercheck", config: {}, getAgentSpec: (n) => specs[n] || null,
-        findFrontMan: () => "peercheck_guide" },
-      trace: { start: () => ({}), end: () => {}, fail: () => {}, update: () => {},
-        note: (kind, fields) => { if (kind === "peer_reply") seen.peerEvents.push(fields); } },
-      composition: { remoteCalls: 0, peerCalls: new Map(), maxRemoteCalls: 4,
-        maxCallsPerPeer: 1, agentCalls: 0, maxAgentCalls: 24, deadline: Date.now() + 90000 },
+      network: pilotNetwork(specs),
+      trace: pilotTrace(seen),
+      composition: pilotComposition(),
       resolveLink: async () => released ? "https://plateletflow.example/plateletflow" : null,
       requestConsent: async (info) => { seen.consent.push(info); return consent; },
       resolveRemote: async () => ({ invoke: async (req) => {
@@ -2058,20 +2063,14 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   // chains to partner (second card) -> partner reply traced -> guide relays
   // outer reply verbatim (dedupe) -> Done still counts it.
   const seen8 = { consent: [], peerRequests: [], partnerRequests: [], peerEvents: [] };
-  const specs8 = {
-    peercheck_guide: { instructions: "guide", tools: ["handshake_pilot"] },
-    handshake_pilot: { instructions: "pilot", tools: ["website_get_peercheck_state", "peer_under_test"] },
-  };
+  const specs8 = pilotSpecs;
   const ctx8 = {
     isTop: true, frontMan: "peercheck_guide", displayOrigin: "peercheck.example",
     baseOrigin: "https://peercheck.example/", slyData: {}, mock: false,
     turnUserText: "Ask the peer what it offers and relay its reply to me",
-    network: { name: "peercheck", config: {}, getAgentSpec: (n) => specs8[n] || null,
-      findFrontMan: () => "peercheck_guide" },
-    trace: { start: () => ({}), end: () => {}, fail: () => {}, update: () => {},
-      note: (kind, fields) => { if (kind === "peer_reply") seen8.peerEvents.push({ kind, ...fields }); } },
-    composition: { remoteCalls: 0, peerCalls: new Map(), maxRemoteCalls: 4,
-      maxCallsPerPeer: 1, agentCalls: 0, maxAgentCalls: 24, deadline: Date.now() + 90000 },
+    network: pilotNetwork(specs8),
+    trace: pilotTrace(seen8),
+    composition: pilotComposition(),
     resolveLink: async () => "https://plateletflow.example/plateletflow",
     requestConsent: async (info) => { seen8.consent.push(info); return "allow"; },
     resolveRemote: async (url) => url.includes("partner.example")

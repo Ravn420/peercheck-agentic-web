@@ -1039,6 +1039,8 @@ const guidedScreens = {};
 let guidedScreenKey = "demo";
 const screenKeyForMode = (mode) => mode === "real-site" ? "live" : "demo";
 const isLive = () => guidedScreenKey === "live";
+const guidedHeading = () => $(isLive() ? "live-heading" : "guided-heading");
+const guidedAnnouncer = () => $(isLive() ? "live-step-live" : "guided-step-live");
 // Hashes that mean "home": leaving the demo for one of these restores the
 // controls and scrolls to that home section. In-demo anchors (verdict jump
 // links #persona/#offer-slip/#partner-send/#receipt, #assistant) are NOT
@@ -1626,10 +1628,10 @@ function guidedGo(step) {
   if (guidedScroll) guidedScroll.scrollTop = 0; // head/progress/actions stay in flow
   // Announce + focus the step heading (screen readers + keyboard users
   // land on the new step, not on a removed control).
-  const heading = $(isLive() ? "live-heading" : "guided-heading");
+  const heading = guidedHeading();
   const stepText = `${isLive() ? "Live mode" : "Guided run"} \u2014 step ${step} of 6: ${GUIDED_STEPS[step - 1]}`;
   if (heading) heading.textContent = stepText;
-  const announcer = $(isLive() ? "live-step-live" : "guided-step-live"); if (announcer) announcer.textContent = stepText;
+  const announcer = guidedAnnouncer(); if (announcer) announcer.textContent = stepText;
   const panelHeading = panel.querySelector("h3");
   if (panelHeading) { panelHeading.tabIndex = -1; panelHeading.focus({ preventScroll: true }); }
   return true;
@@ -1782,7 +1784,7 @@ new MutationObserver(() => {
   motionStage("consent", false);
   guidedGo(2);
   // Modal close restores focus to its opener; guided heading wins after it.
-  window.setTimeout(() => $(isLive() ? "live-heading" : "guided-heading")?.focus({ preventScroll: true }), 0);
+  window.setTimeout(() => guidedHeading()?.focus({ preventScroll: true }), 0);
 }).observe(consentDialog, { attributes: true, attributeFilter: ["open"] });
 $("consent-allow").addEventListener("click", () => {
   if (state.guided.open) guidedGo(2);
