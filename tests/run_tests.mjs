@@ -1712,7 +1712,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("demo screen: real controls relocated, never cloned",
     appJs.includes("guidedMove(picker, panel)") &&
     appJs.includes("guidedMove(verdictBox, panel)") &&
-    appJs.includes('guidedMove($("assistant"), panel)') &&
+    appJs.includes('guidedMove(assistantDialog, panel)') &&
     !appJs.includes("cloneNode"));
   ok("demo screen: consent visible step 2, check only from its confirm",
     appJs.includes('panel.replaceChildren(el("h3", null, "Consent"))') &&
@@ -1762,7 +1762,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes("Paste an agent site URL first"));
   ok("live screen: Ask PeerCheck + assistant relocated, never cloned",
     appJs.includes('el("h3", null, "Ask PeerCheck")') &&
-    appJs.includes('guidedMove($("assistant"), panel)') && !appJs.includes("cloneNode"));
+    appJs.includes('guidedMove(assistantDialog, panel)') && !appJs.includes("cloneNode"));
   ok("live screen: BLOCK terminal + check another, consent/proceed gates kept",
     appJs.includes('guidedAction("Check another real site"') &&
     appJs.includes('"Stopped \u2014 nothing sent \u00b7 no approval needed"') &&
@@ -1866,6 +1866,32 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("agents list resets per run/peer, same-origin peer lists by address",
     ui5.includes("configuredNodeKeys") && ui5.includes("resetPeerNodes(); setActive(localHost")
     && ui5.includes("partner network on this site") && ui5.includes("resolveNodeKey"));
+}
+
+// --- Restart reattach + mock render_cruse (2027-01-02) --------------------
+{
+  const app6 = readText("app.js");
+  ok("restart: assistant/help held by persistent ref, reattached after panel replaceChildren",
+    app6.includes('const assistantDialog = $("assistant"), peerUrlHelp = $("peer-url-help")')
+    && app6.includes("guidedMove(assistantDialog, panel)")
+    && app6.includes("guidedMove(peerUrlHelp, panel)")
+    && !app6.includes('guidedMove($("assistant"), panel)')
+    && !app6.includes('guidedMove($("peer-url-help"), panel)'));
+  const llm6 = await import("../runtime/llm.js");
+  const tools6 = [
+    { type: "function", function: { name: "render_cruse", parameters: { required: ["component"] } } },
+    { type: "function", function: { name: "peer_under_test", parameters: { properties: { request: {} } } } },
+  ];
+  const pick = llm6.browserMockCompletion([{ role: "user", content: "ask the peer" }], tools6);
+  ok("mock: never calls render_cruse, calls the real tool instead",
+    pick.toolCalls[0]?.function.name === "peer_under_test");
+  const summary = llm6.browserMockCompletion([
+    { role: "user", content: "ask" },
+    { role: "tool", name: "render_cruse", content: "Error: render_cruse component invalid" },
+    { role: "tool", name: "peer_under_test", content: "Inventory healthy." },
+  ], []);
+  ok("mock summary: render_cruse tool-error line excluded",
+    summary.content.includes("Inventory healthy.") && !summary.content.includes("render_cruse"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

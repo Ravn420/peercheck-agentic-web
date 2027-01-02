@@ -46,6 +46,10 @@ const guidedStepLive = $("guided-step-live"); // aria-live step announcer (index
 const checkButton = $("check-button"), checkStatus = $("check-status");
 const traceList = $("trace-list"), traceStatus = $("trace-status");
 const consentDialog = $("consent-dialog"), consentText = $("consent-text");
+// Static nodes relocated into guided step panels: keep persistent refs.
+// A step panel's replaceChildren() detaches them on revisit (Restart ->
+// Ask), after which getElementById can no longer find them to reattach.
+const assistantDialog = $("assistant"), peerUrlHelp = $("peer-url-help");
 const proceedDialog = $("proceed-dialog"), proceedText = $("proceed-text");
 let pendingConsent = null; // {typed, origin, baseUrl, redirectFrom?}
 let pendingPartnerUrl = null;
@@ -1517,7 +1521,7 @@ function guidedGo(step) {
         + "You approve every ask · Next step is Consent — nothing is contacted until you confirm there."));
     guidedMove(urlInput, panel);
     urlInput.setAttribute("aria-label", "Agent site URL to check live");
-    guidedMove($("peer-url-help"), panel); guidedMove(checkButton, panel);
+    guidedMove(peerUrlHelp, panel); guidedMove(checkButton, panel);
     checkButton.style.display = "none";
     guidedMove(checkStatus, panel);
   }
@@ -1604,7 +1608,7 @@ function guidedGo(step) {
   if (step === 5) {
     panel.replaceChildren(el("h3", null, "Ask PeerCheck"),
       el("p", "note", "Chat is bound to the released peer (reset on Proceed, so stale answers cannot block it). Ask in the chat; the runtime shows its own contact-consent card before calling the peer. Allow that card promptly — after it, the peer gets a fresh time window."));
-    guidedMove($("assistant"), panel);
+    guidedMove(assistantDialog, panel);
   }
   if (step === 6) {
     const counts = countsFor(result);
@@ -1747,7 +1751,7 @@ function routeFromHash() {
     if (state.guided.open) guidedClose({ route: location.hash === "#network" ? "#negotiation-card" : location.hash, pushRoute: false });
     if (location.hash === "#how") openModal($("how"));
     if (location.hash === "#network") openModal($("agent-details"));
-    if (location.hash === "#assistant") openModal($("assistant"));
+    if (location.hash === "#assistant") openModal(assistantDialog);
   }
 }
 window.addEventListener("hashchange", routeFromHash);
@@ -1803,10 +1807,10 @@ $("nav-ai-settings")?.addEventListener("click", () => {
   // Settings live in the assistant (utility modal on home, Ask step 5 in
   // the demo). From any other demo step, leave the demo first so the
   // panel is reachable; controls/state restore as Back to home does.
-  if (state.guided.open && !$("assistant")?.closest("#demo-screen, #live-screen")) guidedClose();
+  if (state.guided.open && !assistantDialog?.closest("#demo-screen, #live-screen")) guidedClose();
   const details = document.querySelector("#agent-app .ns-settings");
   if (details) details.open = true;
-  const assistant = $("assistant");
+  const assistant = assistantDialog;
   if (assistant?.tagName === "DIALOG" && !assistant.closest("#demo-screen, #live-screen")) openModal(assistant);
   else assistant?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
   setTimeout(() => document.querySelector("#agent-app .ns-settings-body select, #agent-app .ns-settings-body input")?.focus(), 350);

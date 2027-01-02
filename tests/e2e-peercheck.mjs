@@ -76,6 +76,34 @@ if (await toggle.count()) { await toggle.click(); await page.waitForTimeout(800)
 check("share toggle updates receipt", toggleOk);
 await page.screenshot({ path: "submission-assets/04-maya-receipt.png", fullPage: false });
 
+// 7. Regression: Restart guided run -> Ask chat panel reappears (Maya).
+// Step-panel replaceChildren used to detach #assistant so the second
+// Ask step rendered without the chat.
+async function mayaRunToAsk(label) {
+  await page.getByRole("button", { name: /Continue to consent/i }).click();
+  await page.getByRole("button", { name: /Confirm.*run synthetic check/i }).click();
+  await page.getByRole("button", { name: /Review approval/i }).click({ timeout: 20000 });
+  await page.getByRole("button", { name: /Proceed — with reduced answers only/i }).click();
+  await page.getByRole("button", { name: /Proceed — release peer to pilot/i }).click();
+  await page.waitForTimeout(800);
+  const ask = await page.evaluate(() => {
+    const a = document.getElementById("assistant");
+    const panel = a?.closest(".guided-step-panel");
+    return { connected: !!a?.isConnected, inPanel: !!panel, panelHidden: panel?.hidden,
+      visible: !!a && a.getClientRects().length > 0 };
+  });
+  check(`Maya ${label}: Ask chat panel visible`, ask.connected && ask.inPanel && !ask.panelHidden && ask.visible,
+    JSON.stringify(ask));
+}
+await page.goto(BASE + "#demo", { waitUntil: "networkidle" });
+await page.waitForTimeout(1200);
+await mayaRunToAsk("first run");
+await page.getByRole("button", { name: /^Done$/i }).click();
+await page.getByRole("button", { name: /Restart guided run/i }).click();
+await page.waitForTimeout(600);
+await mayaRunToAsk("after Restart guided run");
+await page.screenshot({ path: "submission-assets/05-restart-ask-visible.png", fullPage: false });
+
 await browser.close();
 const passed = results.filter(r => r.ok).length;
 console.log(`\n${passed}/${results.length} passed`);

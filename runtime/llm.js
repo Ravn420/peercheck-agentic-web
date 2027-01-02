@@ -38,7 +38,11 @@ export function isMockResponse(configuredMock, routeKind, model) {
 
 export function browserMockCompletion(messages = [], tools = []) {
   const called = new Set(messages.filter((m) => m?.role === "tool" && m.name).map((m) => m.name));
-  const available = (tools || []).map((tool) => tool?.function).filter((fn) => fn?.name);
+  // render_cruse is presentation-only: the mock cannot fabricate a valid
+  // widget, and calling it with the request text only yields a tool-error
+  // line polluting the no-key summary. Skip it (and its results below).
+  const available = (tools || []).map((tool) => tool?.function)
+    .filter((fn) => fn?.name && fn.name !== "render_cruse");
   const next = available.find((fn) => !called.has(fn.name));
   const lastUser = [...messages].reverse().find((m) => m?.role === "user");
   const request = typeof lastUser?.content === "string" ? lastUser.content : JSON.stringify(lastUser?.content || "");
@@ -61,7 +65,7 @@ export function browserMockCompletion(messages = [], tools = []) {
       model: "neuro-san-mock-browser",
     };
   }
-  const results = messages.filter((m) => m?.role === "tool")
+  const results = messages.filter((m) => m?.role === "tool" && m.name !== "render_cruse")
     .map((m) => peerReplyText(m.content)).filter(Boolean);
   const joined = results.join(" ").replace(/\s+/g, " ").trim();
   const content = joined
