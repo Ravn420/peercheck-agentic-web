@@ -770,6 +770,17 @@ $("proceed-allow").addEventListener("click", () => {
   }
   clearStoredPeerLink(); // force the runtime through supplyPeer + its consent card
   armCrossing(); // baseline stale consent/reply nodes; bind resultId+origin
+  // Bind chat to the released peer: an existing chat may hold stale
+  // "peer not released" turns from before Proceed. Reset it and seed the
+  // code-decided binding so step 5 cannot repeat the stale claim.
+  document.querySelector("#ns-newchat")?.click();
+  if (state.engine) {
+    state.engine.history = [{ role: "user", content:
+      `Page state from PeerCheck code (current, overrides any earlier chat): peer ${result.label} ` +
+      `verdict ${result.verdict}, resultId ${result.id}, proceed consent recorded, peerSuppliable true. ` +
+      "The peer IS released to handshake_pilot for one bounded read-only call. " +
+      "Do not say the peer is not released; call website_get_peercheck_state if unsure, then hand to handshake_pilot." }];
+  }
   renderProceed(result);
   motionStage("approve", false); // Proceed done; contact consent still gates crossing
   updateTrace(5, "Peer released after approval — reduced share ready, not sent yet");
@@ -1585,12 +1596,17 @@ function guidedGo(step) {
   }
   if (step === 5) {
     panel.replaceChildren(el("h3", null, "Ask PeerCheck"),
-      el("p", "note", "Ask in the chat. The runtime shows its own contact-consent card before calling the peer."));
+      el("p", "note", "Chat is bound to the released peer (reset on Proceed, so stale answers cannot block it). Ask in the chat; the runtime shows its own contact-consent card before calling the peer. Allow that card promptly — after it, the peer gets a fresh time window."));
     guidedMove($("assistant"), panel);
   }
   if (step === 6) {
     const counts = countsFor(result);
-    const peerReply = freshCrossingNode(".ns-peer-reply"); // stale replies do not count
+    // Done honesty from the crossing trace only: a real reply (kind=reply)
+    // bound to this result. The "No peer reply was received." bubble and
+    // stale nodes never count.
+    const peerReply = crossingCapture?.peerReply === true
+      && crossingCapture.resultId === result?.id
+      ? freshCrossingNode('.ns-peer-reply[data-peer-reply-kind="reply"]') : null;
     panel.replaceChildren(el("h3", null, "Done"));
     const summary = el("div", "guided-done-summary");
     summary.append(
@@ -1788,7 +1804,7 @@ $("nav-ai-settings")?.addEventListener("click", () => {
 new MutationObserver(() => {
   if (!crossingCapture) return;
   const allowed = freshCrossingNode(".ns-consent-done", "Allowed");
-  const replied = freshCrossingNode(".ns-peer-reply");
+  const replied = freshCrossingNode('.ns-peer-reply[data-peer-reply-kind="reply"]');
   if (!allowed && !replied) return;
   if (!crossingAllowed({ capture: crossingCapture, binding: state.binding, result: state.lastResult, freshEvent: true })) return;
   const kind = replied ? "peer-reply" : "contact-consent";
@@ -1798,6 +1814,7 @@ new MutationObserver(() => {
     }));
   }
   crossingCapture.crossed = true;
+  if (replied) crossingCapture.peerReply = true;
   motionStage(replied ? "done" : "ask", true);
 }).observe($("agent-app"), { childList: true, subtree: true });
 // Land mid-rehearsal: auto-run the picked LABELLED SYNTHETIC sample

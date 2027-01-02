@@ -135,7 +135,7 @@ function timeIsUp(composition, now) {
 }
 
 // What the visitor reads when a message's 90 seconds run out before its agents finish.
-export const OUT_OF_TIME = "The agents did not finish within the 90 seconds each message gets. Try again, or if your AI model is slow, choose a faster one in ⚙ AI model settings.";
+export const OUT_OF_TIME = "The agents did not finish in time, so no peer reply was received for that ask. Consent-card time does not count against you. Try again with one short question, allow the contact card promptly, or choose a faster model in ⚙ AI model settings.";
 
 // The message's deadline as a signal for its model calls, on this site and in partner
 // networks. It aborts when the agents' 90 seconds are up, so a model call still running

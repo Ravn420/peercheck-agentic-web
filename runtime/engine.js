@@ -171,7 +171,13 @@ export class Engine {
       try {
         return await ask();
       } finally {
-        if (Number.isFinite(composition?.deadline)) composition.deadline += Date.now() - shownAt;
+        if (Number.isFinite(composition?.deadline)) {
+          composition.deadline += Date.now() - shownAt;
+          // A consent card answered late in the turn (e.g. chained partner
+          // consent after 60s+) must not strand the approved peer call in a
+          // nearly-expired budget: guarantee 60s of agent time after it.
+          composition.deadline = Math.max(composition.deadline, Date.now() + 60_000);
+        }
         composition?.clock?.resume();
       }
     };

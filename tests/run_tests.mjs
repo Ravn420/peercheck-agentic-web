@@ -1810,5 +1810,22 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     && ui2.includes("max-width:min(560px,calc(100vw - 2rem))") && ui2.includes(".ns-peer-reply div"));
 }
 
+// --- Jay Chrome live bugs 2027-01-02: stale chat, consent timeout, Done --
+{
+  const appJs3 = readText("app.js"), engineJs = readText("runtime/engine.js"),
+    ui3 = readText("runtime/ui.js"), runner3 = readText("runtime/runner.js");
+  ok("chat bound to released peer on Proceed (reset + seeded binding)",
+    appJs3.includes('document.querySelector("#ns-newchat")?.click()')
+    && appJs3.includes("peerSuppliable true") && appJs3.includes("Do not say the peer is not released"));
+  ok("consent answered late still leaves a usable peer-call window",
+    engineJs.includes("Math.max(composition.deadline, Date.now() + 60_000)")
+    && runner3.includes("no peer reply was received for that ask"));
+  ok("Done honesty: only real reply kind from crossing trace counts",
+    ui3.includes("bubble.dataset.peerReplyKind = block.kind")
+    && appJs3.includes("crossingCapture?.peerReply === true")
+    && appJs3.includes('.ns-peer-reply[data-peer-reply-kind="reply"]')
+    && !appJs3.includes('freshCrossingNode(".ns-peer-reply")'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

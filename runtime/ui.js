@@ -672,6 +672,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     if (!block) return;
     const bubble = addBubble(msgs, "bot", "");
     bubble.classList.add("ns-peer-reply");
+    bubble.dataset.peerReplyKind = block.kind; // Done counts only kind=reply, never the honest none line
     const heading = document.createElement("strong");
     heading.textContent = block.kind === "reply"
       ? `Peer reply:${block.origin ? ` (${block.origin})` : ""}` : block.text;
