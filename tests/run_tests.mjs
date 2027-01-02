@@ -12,7 +12,7 @@ import { classifyTargetUrl, fetchPeerArtifacts, fetchSampleArtifacts } from "../
 import { runSampleCheck, runUrlCheck } from "../check-runner.js";
 import {
   state, recordResult, recordCheckConsent, recordProceedConsent,
-  clearProceedConsent, supplyDecision, snapshot,
+  clearProceedConsent, supplyDecision, snapshot, doneReplyLine,
 } from "../state.js";
 import { AssistantMount } from "../site.js";
 import { checkPeerAction, summariseResult, registerActions } from "../site-actions.js";
@@ -789,7 +789,7 @@ let swept = 0, secretHits = [], absoluteRefs = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) { if (name !== "runtime" && name !== "agent-lanes") walk(p); continue; }
+    if (statSync(p).isDirectory()) { if (!name.startsWith(".") && name !== "runtime" && name !== "agent-lanes") walk(p); continue; }
     if (!/\.(html|js|mjs|json|css|md)$/.test(name) || name === "run_tests.mjs") continue;
     const text = readFileSync(p, "utf8"); swept++;
     for (const pat of secretPatterns) if (pat.test(text)) secretHits.push(`${p} ${pat}`);
@@ -1845,6 +1845,27 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("sweep P2: tour rename, inspector plain summary, sticky proceed",
     readText("index.html").includes("Guided tour") && ui4.includes("Plain summary")
     && css4.includes(".guided-step-panel .proceed-bar{position:sticky"));
+}
+
+// --- Maya retest fix: synthetic bridge, Done error honesty, agents reset --
+{
+  const app5 = readText("app.js"), engine5 = readText("runtime/engine.js"),
+    ui5 = readText("runtime/ui.js");
+  ok("Maya synthetic peer actions load locally, no bridge iframe/popup",
+    engine5.includes("loadPeerActions") && engine5.includes("new URL(base).origin === location.origin")
+    && engine5.includes("? loadActionModule : registerRemoteActions"));
+  ok("Done discloses fresh ask error, partial when reply also landed",
+    doneReplyLine({ peerReply: true, errorText: "⚠️ Action bridge unavailable." })
+      .includes("treat this run as partial: Action bridge unavailable.")
+    && doneReplyLine({ peerReply: false, errorText: "boom" })
+      === "No peer reply was received. Error during the ask: boom"
+    && doneReplyLine({ peerReply: true }) === "Peer reply received — see the Ask step chat."
+    && doneReplyLine({}) === "No peer reply was received."
+    && app5.includes('freshCrossingNode(".ns-turn-error")')
+    && ui5.includes('classList.add("ns-turn-error")'));
+  ok("agents list resets per run/peer, same-origin peer lists by address",
+    ui5.includes("configuredNodeKeys") && ui5.includes("resetPeerNodes(); setActive(localHost")
+    && ui5.includes("partner network on this site") && ui5.includes("resolveNodeKey"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

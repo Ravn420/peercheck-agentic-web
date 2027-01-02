@@ -341,6 +341,18 @@ export function supplyDecision(currentState = state, reference = "peer_under_tes
   return binding.peerUrl;
 }
 
+/**
+ * Done-step reply line (pure): a received reply never hides a fresh error
+ * from the same ask. Partial runs say so, with the error disclosed.
+ */
+export function doneReplyLine({ peerReply = false, errorText = "" } = {}) {
+  const err = String(errorText || "").replace(/^⚠️\s*/, "").replace(/\s+/g, " ").trim().slice(0, 220);
+  if (peerReply && err) return `Peer reply received — see the Ask step chat. An error also occurred during the ask, so treat this run as partial: ${err}`;
+  if (peerReply) return "Peer reply received — see the Ask step chat.";
+  if (err) return `No peer reply was received. Error during the ask: ${err}`;
+  return "No peer reply was received.";
+}
+
 export function snapshot() {
   const result = state.lastResult;
   const lists = currentShareLists(state);

@@ -710,7 +710,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         bubble.textContent = receipts.map(r => `${r.action}: ${r.result?.businessOutcome === "unverified" ? "response received; business outcome unverified" : r.status}\n${JSON.stringify(r.result ?? r.error ?? "", null, 2)}`).join("\n\n");
         // Receipts are already in history; the next chat turn can interpret them.
         return true;
-      } catch (error) { addBubble(msgs, "bot", error.message); return false; }
+      } catch (error) { addBubble(msgs, "bot", error.message).classList.add("ns-turn-error"); return false; }
       finally { actionSubmissionBusy = false; newChatBtn.disabled = false; input.disabled = false; sendBtn.disabled = false; }
     }
     text = (text || "").trim();
@@ -744,7 +744,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
     } catch (err) {
       turnStatusController.clear();
-      addBubble(msgs, "bot", "⚠️ " + err.message);
+      addBubble(msgs, "bot", "⚠️ " + err.message).classList.add("ns-turn-error");
       renderPeerRelay("", true);
     } finally {
       turnStatusController.clear();
@@ -776,6 +776,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   });
   newChatBtn.addEventListener("click", () => {
     engine.resetHistory();
+    try { resetPeerNodes(); } catch { /* agents panel not mounted yet */ } // stale peer leaves the list
     currentBot = null;
     [...msgs.children].forEach((el) => { if (el !== msgs.firstElementChild && el.dataset.welcome !== "true") el.remove(); });
     const welcome = msgs.querySelector('[data-welcome="true"]');
@@ -886,24 +887,31 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   const statusText = root.querySelector("#ns-status-text");
   const labelOf = (host) => nodeMeta.get(host)?.label || host;
   const ensureRemoteNode = (host, { brand = "", network = "", url = "" } = {}) => {
-    if (!host || host === localHost) return null;
+    if (!host) return null;
     let address = "";
     try { if (url) address = addressOf(new URL(url)); } catch {}
-    let meta = nodeMeta.get(host);
+    // Same-origin peer (bundled synthetic sample): key by host+path so it
+    // lists beside this site instead of vanishing into the local node.
+    const sameOriginPeer = host === localHost;
+    if (sameOriginPeer && !address && !network) return null;
+    const peerNetwork = network || (address ? address.split("/").filter(Boolean).pop() : ""); const key = sameOriginPeer ? `${host}/${peerNetwork}` : host;
+    let meta = nodeMeta.get(key);
     if (!meta) {
       const display = brand || network || host;
       const b = splitBrand(display);
       meta = {
         label: b.label || display,
-        role: "partner network",
+        role: sameOriginPeer ? "partner network on this site" : "partner network",
         icon: b.icon || "🏢",
         kind: "remote",
-        origin: host.startsWith("http") ? host : `http://${host}`,
+        origin: sameOriginPeer ? location.origin : (host.startsWith("http") ? host : `http://${host}`),
         address: address,
+        key,
       };
-      nodeMeta.set(host, meta);
+      nodeMeta.set(key, meta);
       return meta;
     }
+    meta.key = key;
     if (address && !meta.address) meta.address = address;
     if (brand || network) {
       const b = splitBrand(brand || network);
@@ -931,6 +939,18 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     }
   }
   renderANodes();
+  // Nodes this page configured itself (local + published partners). Any
+  // other node is a peer from a previous run: the list resets per run/peer
+  // so a stale partner never poses as the current one.
+  const configuredNodeKeys = new Set(nodeMeta.keys());
+  const resetPeerNodes = () => {
+    for (const k of [...nodeMeta.keys()]) if (!configuredNodeKeys.has(k)) nodeMeta.delete(k);
+    for (const k of [...nodeStatus.keys()]) if (!configuredNodeKeys.has(k)) nodeStatus.delete(k); else nodeStatus.set(k, "idle");
+    renderANodes();
+  };
+  document.addEventListener("peercheck:peer-changed", () => resetPeerNodes());
+  const resolveNodeKey = (host) => nodeMeta.has(host) ? host
+    : [...nodeMeta.keys()].find((k) => k.startsWith(`${host}/`)) || host;
 
   // NB: we deliberately do NOT fetch peer manifests here to pretty-up the labels.
   // That would contact partner origins on page load — before the user has consented
@@ -941,8 +961,9 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
 
   const setActive = (host, busyText) => {
     for (const k of nodeStatus.keys()) if (nodeStatus.get(k) === "active") nodeStatus.set(k, "done");
-    if (host && host !== localHost) ensureRemoteNode(host);
-    if (host && nodeMeta.has(host)) nodeStatus.set(host, "active");
+    if (host && host !== localHost && !nodeMeta.has(host)) ensureRemoteNode(host);
+    const key = host ? resolveNodeKey(host) : host;
+    if (key && nodeMeta.has(key)) nodeStatus.set(key, "active");
     if (busyText) { statusText.textContent = busyText; statusEl.classList.add("busy"); }
     renderANodes();
   };
@@ -951,15 +972,17 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     const ev = e.detail;
     if (ev.phase === "start") {
       switch (ev.kind) {
-        case "run": for (const k of nodeStatus.keys()) nodeStatus.set(k, "idle"); setActive(localHost, "Planning your trip…"); break;
-        case "remote_fetch":
-          ensureRemoteNode(ev.peerOrigin, { network: ev.network, url: ev.url });
-          setActive(ev.peerOrigin, `Loading ${labelOf(ev.peerOrigin)}…`);
+        case "run": resetPeerNodes(); setActive(localHost, "Planning your trip…"); break;
+        case "remote_fetch": {
+          const meta = ensureRemoteNode(ev.peerOrigin, { network: ev.network, url: ev.url });
+          setActive(meta?.key || ev.peerOrigin, `Loading ${meta?.label || labelOf(ev.peerOrigin)}…`);
           break;
-        case "remote_call":
-          ensureRemoteNode(ev.peerOrigin, { brand: ev.brand, network: ev.network });
-          setActive(ev.peerOrigin, `Contacting ${labelOf(ev.peerOrigin)}…`);
+        }
+        case "remote_call": {
+          const meta = ensureRemoteNode(ev.peerOrigin, { brand: ev.brand, network: ev.network, url: ev.url });
+          setActive(meta?.key || ev.peerOrigin, `Contacting ${meta?.label || labelOf(ev.peerOrigin)}…`);
           break;
+        }
         case "mcp_call": setActive(ev.peerOrigin, `Asking ${labelOf(ev.peerOrigin)}…`); break;
         case "rest_call": statusText.textContent = `Checking ${labelOf(ev.origin)} systems…`; break;
         case "tool_call": statusText.textContent = `Running ${ev.tool}…`; break;
@@ -1139,7 +1162,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     if (meta.kind === "local") {
       instructions = net.getAgentSpec(net.findFrontMan())?.instructions?.trim() || "";
     } else {
-      const sess = [...(engine.registry?.cache?.values() || [])].find((s) => { try { return new URL(s.base).host === host; } catch { return false; } });
+      const sess = [...(engine.registry?.cache?.values() || [])].find((s) => { try { return new URL(s.base).host === host.split("/")[0] && (!meta.address || addressOf(new URL(s.base)).startsWith(meta.address.split("/").slice(0, -1).join("/"))); } catch { return false; } });
       if (sess) instructions = sess.network.getAgentSpec(sess.network.findFrontMan())?.instructions?.trim() || "";
     }
     const acts = trace.events.filter((ev) => ev.phase !== "update" && (ev.origin === host || ev.peerOrigin === host)).map(friendlyActivity).filter(Boolean);

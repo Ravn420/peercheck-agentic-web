@@ -530,7 +530,16 @@ export class Engine {
         toolBundle: manifest.coded_tools?.bundle ? resolveUrl(base, manifest.coded_tools.bundle) : null,
       };
       const { network, bundleUrl, integrity, llm } = await this._compile(base, manifest, entry);
-      await registerRemoteActions(this.actions, { base, network: network.name }, manifest);
+      // Same-origin peer (PeerCheck's bundled synthetic Maya sample): load its
+      // published action module locally, exactly as loadTop does for this
+      // site. Routing it through the bridge iframe cannot work here: this
+      // site's own frame-ancestors 'none' / X-Frame-Options DENY blocks the
+      // frame, and the fallback then demands a popup window for a synthetic
+      // same-origin read. Cross-origin peers still use the bridge, so their
+      // code never runs on this origin.
+      const loadPeerActions = typeof location !== "undefined" && new URL(base).origin === location.origin
+        ? loadActionModule : registerRemoteActions;
+      await loadPeerActions(this.actions, { base, network: network.name }, manifest);
       this.trace.end(fetchSpan, { network: network.name, fetchedUrls, peerOrigin: hostOf(origin), brand: manifest.brand });
       session = new Session(this, { network, base, bundleUrl, integrity, manifest, llm, fetchedUrls, brand: manifest.brand });
       this.registry.set(origin, lastSeg, session);

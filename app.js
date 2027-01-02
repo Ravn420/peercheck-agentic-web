@@ -17,7 +17,7 @@ import {
   GUIDED_STEPS, guidedStepAllowed, setGuided,
   resultCounts, resultCountsLine, beginCheck, isCurrentCheck,
   captureProceedBinding, clearProceedBinding, verifyProceedBinding,
-  crossingAllowed,
+  crossingAllowed, doneReplyLine,
 } from "./state.js";
 import { setStage as motionSetStage, enterVerdict, stampReceipt, renderReceiptStrip } from "./design-motion.js";
 
@@ -156,7 +156,7 @@ function armCrossing() {
   crossingCapture = {
     resultId: state.binding?.resultId ?? null,
     origin: state.binding?.origin || state.lastResult?.origin || null,
-    baseline: new Set(document.querySelectorAll(".ns-consent-done, .ns-peer-reply")),
+    baseline: new Set(document.querySelectorAll(".ns-consent-done, .ns-peer-reply, .ns-turn-error")),
     crossed: false,
   };
 }
@@ -585,6 +585,7 @@ const withWatchdog = (promise, ms = 25000) => Promise.race([
 ]);
 
 async function checkSample({ focusHeading = false } = {}) {
+  document.dispatchEvent(new CustomEvent("peercheck:peer-changed"));
   const sampleId = state.pickedSample; // captured: a later pick cannot rebind this run
   const runToken = ++sampleCheckToken;
   // Sequence guard + clear proceed binding/consent/crossing on check start.
@@ -618,6 +619,7 @@ async function checkSample({ focusHeading = false } = {}) {
 }
 
 async function checkTyped(typed, origin) {
+  document.dispatchEvent(new CustomEvent("peercheck:peer-changed"));
   const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink(); consentLog = [];
   motionStage("checking", false);
   updateTrace(0, "Discovering peer origin");
@@ -1612,6 +1614,10 @@ function guidedGo(step) {
     const peerReply = crossingCapture?.peerReply === true
       && crossingCapture.resultId === result?.id
       ? freshCrossingNode('.ns-peer-reply[data-peer-reply-kind="reply"]') : null;
+    // A fresh error from this ask is disclosed on Done even when a reply
+    // also landed (partial run) — never a clean "received" over an error.
+    const askError = crossingCapture?.resultId === result?.id
+      ? freshCrossingNode(".ns-turn-error") : null;
     panel.replaceChildren(el("h3", null, "Done"));
     const summary = el("div", "guided-done-summary");
     summary.append(
@@ -1619,7 +1625,7 @@ function guidedGo(step) {
       el("p", null, nothingRequested(result)
         ? "No personal details were requested — nothing personal shared"
         : `${counts.reduced} reduced · ${counts.withheld} withheld · ${counts.exact} exact as asked`),
-      el("p", null, peerReply ? "Peer reply received — see the Ask step chat." : "No peer reply was received."),
+      el("p", null, doneReplyLine({ peerReply: !!peerReply, errorText: askError?.textContent || "" })),
       el("p", "note", counts.exact === 0 ? "No exact values as asked were sent." : "See the receipt for exactly what was shared."));
     panel.append(summary);
   }
