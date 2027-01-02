@@ -1894,5 +1894,98 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     summary.content.includes("Inventory healthy.") && !summary.content.includes("render_cruse"));
 }
 
+// --- Jay Chrome 39d4333: pilot never called peer, self-desc labelled reply --
+// Real-model path with a mock tool-calling guide: guide calls handshake_pilot,
+// the pilot model would answer with PeerCheck self-description and no tool
+// call. Deterministic pilot must dispatch peer_under_test instead (consent
+// card first, exact visitor question), and code must own the Peer reply label.
+{
+  const relay7 = await import("../runtime/peer-relay.js");
+  const runner7 = await import("../runtime/runner.js");
+  const selfDesc7 = "Peer reply: PeerCheck's guide and handshake pilot rehearse consent before anything is sent.";
+  // No-call case: no peer trace -> label rewritten, no code block invented.
+  ok("pilot-fix no-call: model Peer reply label relabelled assistant/no-reply",
+    relay7.sanitizeModelPeerLabel(selfDesc7, [])
+      .startsWith("Assistant reply (no peer reply was received):")
+    && relay7.decidePeerRelay({ events: [], modelText: selfDesc7 }) === null);
+  const mkCtx7 = ({ consent = "allow", released = true } = {}) => {
+    const seen = { consent: [], peerRequests: [], peerEvents: [], pilotModelCalls: 0 };
+    const specs = {
+      peercheck_guide: { instructions: "guide", tools: ["handshake_pilot"] },
+      handshake_pilot: { instructions: "pilot", tools: ["website_get_peercheck_state", "peer_under_test"] },
+    };
+    const ctx = {
+      isTop: true, frontMan: "peercheck_guide", displayOrigin: "peercheck.example",
+      baseOrigin: "https://peercheck.example/", slyData: {}, mock: false,
+      turnUserText: "What can your agents do?",
+      network: { name: "peercheck", config: {}, getAgentSpec: (n) => specs[n] || null,
+        findFrontMan: () => "peercheck_guide" },
+      trace: { start: () => ({}), end: () => {}, fail: () => {}, update: () => {},
+        note: (kind, fields) => { if (kind === "peer_reply") seen.peerEvents.push(fields); } },
+      composition: { remoteCalls: 0, peerCalls: new Map(), maxRemoteCalls: 4,
+        maxCallsPerPeer: 1, agentCalls: 0, maxAgentCalls: 24, deadline: Date.now() + 90000 },
+      resolveLink: async () => released ? "https://plateletflow.example/plateletflow" : null,
+      requestConsent: async (info) => { seen.consent.push(info); return consent; },
+      resolveRemote: async () => ({ invoke: async (req) => {
+        seen.peerRequests.push(req.user_message.text);
+        return { result: "Platelet inventory is healthy; transfers are coordinated by region.", slyData: {} };
+      } }),
+      // Mock real-model runner: guide tool-calls the pilot once, then labels
+      // its own self-description as the peer reply (the Jay Chrome bug).
+      externalRunner: async (local, agentName, userText, parentSpan, chain, helpers) => {
+        if (agentName === "handshake_pilot") { seen.pilotModelCalls++; return selfDesc7; }
+        const entry = { kind: "agent", ref: "handshake_pilot" };
+        await helpers.executeToolCalls(local,
+          [{ id: "c1", name: "handshake_pilot", args: { request: "paraphrased by guide" }, entry }],
+          parentSpan, chain);
+        return selfDesc7;
+      },
+    };
+    return { ctx, seen };
+  };
+  const { ctx: ctx7, seen: seen7 } = mkCtx7();
+  const guideResult7 = await runner7.runAgent(ctx7, "peercheck_guide",
+    "What can your agents do?", {}, ["peercheck"]);
+  ok("pilot-fix e2e: consent card shown once before peer contact, exact question sent",
+    seen7.consent.length === 1 && seen7.consent[0].kind === "network"
+    && seen7.consent[0].requestText === "What can your agents do?"
+    && seen7.peerRequests.join() === "What can your agents do?");
+  ok("pilot-fix e2e: pilot model never runs, actual peer reply traced",
+    seen7.pilotModelCalls === 0 && seen7.peerEvents.length === 1
+    && seen7.peerEvents[0].status === "reply"
+    && seen7.peerEvents[0].text.includes("Platelet inventory is healthy"));
+  const clean7 = relay7.sanitizeModelPeerLabel(guideResult7.text, seen7.peerEvents);
+  const block7 = relay7.decidePeerRelay({ events: seen7.peerEvents, modelText: clean7 });
+  ok("pilot-fix e2e: self-desc relabelled assistant, code block is actual peer reply",
+    clean7.startsWith("Assistant reply:") && block7?.kind === "reply"
+    && block7.text.includes("Platelet inventory is healthy"));
+  ok("pilot-fix: verbatim relay keeps Peer reply label (dedupe intact)",
+    relay7.sanitizeModelPeerLabel(
+      "Peer reply: Platelet inventory is healthy; transfers are coordinated by region.",
+      seen7.peerEvents).startsWith("Peer reply:"));
+  const secondPilot7 = await runner7.runAgent(ctx7, "handshake_pilot",
+    "What can your agents do?", {}, ["peercheck"]);
+  ok("pilot-fix once-per-turn: second pilot call reuses reply, no second card/contact",
+    seen7.consent.length === 1 && seen7.peerRequests.length === 1
+    && secondPilot7.text.includes("Platelet inventory is healthy"));
+  const declined7 = mkCtx7({ consent: "decline" });
+  const declinedResult7 = await runner7.runAgent(declined7.ctx, "handshake_pilot",
+    "What can your agents do?", {}, ["peercheck"]);
+  ok("pilot-fix declined card: peer never contacted, honest no-reply",
+    declined7.seen.consent.length === 1 && declined7.seen.peerRequests.length === 0
+    && declinedResult7.text.startsWith("No peer reply was received."));
+  const unreleased7 = mkCtx7({ released: false });
+  const unreleasedResult7 = await runner7.runAgent(unreleased7.ctx, "handshake_pilot",
+    "What can your agents do?", {}, ["peercheck"]);
+  ok("pilot-fix not released: no consent card, no contact, honest no-reply",
+    unreleased7.seen.consent.length === 0 && unreleased7.seen.peerRequests.length === 0
+    && unreleasedResult7.text.includes("has not released a peer"));
+  const ui7 = readText("runtime/ui.js"), engine7 = readText("runtime/engine.js");
+  ok("pilot-fix wiring: UI sanitizes label, engine passes exact turn text",
+    ui7.includes("sanitizeModelPeerLabel(visibleText(result.text), turnPeerEvents)")
+    && engine7.includes("ctx.turnUserText = userText"));
+}
+
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

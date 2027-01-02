@@ -121,6 +121,26 @@ export function modelAlreadyRelayed(modelText, replyText) {
  * @param {boolean} [input.turnFailed] turn threw (timeout/error) after a peer call.
  * @returns {null|{kind:"reply", origin:string|null, text:string}|{kind:"none", origin:string|null, text:string}}
  */
+/** Code, not the model, owns the "Peer reply:" label. A model heading is
+ * kept only when the text under it is the actual peer reply from this
+ * turn's trace (verbatim relay, deduped against the code block). Otherwise
+ * — no peer call, declined/skipped, or model self-description under a
+ * peer label — the heading is rewritten as an assistant reply, stating
+ * plainly when no peer reply was received. */
+export function sanitizeModelPeerLabel(modelText, events = []) {
+  const text = String(modelText ?? "");
+  const heading = /^[ \t]*(?:\*\*)?Peer reply(?:\s*\([^)\n]*\))?\s*:(?:\*\*)?[ \t]*/gim;
+  if (!heading.test(text)) return text;
+  const last = Array.isArray(events) && events.length ? events[events.length - 1] : null;
+  const actual = last && last.status !== "none" && isPeerReply(last.text)
+    ? peerReplyText(last.text) : "";
+  if (actual && modelAlreadyRelayed(text, actual)) return text;
+  const label = actual
+    ? "Assistant reply: "
+    : "Assistant reply (no peer reply was received): ";
+  return text.replace(heading, label);
+}
+
 export function decidePeerRelay({ events = [], modelText = "", turnFailed = false } = {}) {
   if (!Array.isArray(events) || !events.length) return null; // peer never called
   const last = events[events.length - 1];

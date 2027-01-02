@@ -37,7 +37,7 @@ import { InUseLine } from "./in-use-line.js";
 import { EnterKey } from "./enter-key.js";
 import { isPublisherFundedRouter } from "./engine.js";
 import { trustedHtml } from "./trusted-types.js";
-import { decidePeerRelay } from "./peer-relay.js";
+import { decidePeerRelay, sanitizeModelPeerLabel } from "./peer-relay.js";
 
 export const AI_MODEL_SETTINGS_LABEL = "AI model settings";
 export const API_KEY_HELP_URL = "https://ai.google.dev/gemini-api/docs/api-key";
@@ -732,7 +732,10 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       }
       if (!result) throw new Error("The agent turn ended without a result.");
       turnStatusController.finalAnswerStarted();
-      const clean = visibleText(result.text);
+      // The "Peer reply:" label belongs to code (peer-relay.js): a model
+      // heading over non-peer text is relabelled assistant/no-reply here,
+      // before display; the code block below renders any actual reply.
+      const clean = sanitizeModelPeerLabel(visibleText(result.text), turnPeerEvents);
       // Always show the cleaned text — never the raw answer or retained streamed text
       // (which could be an AAOSA envelope / cruse-ui JSON). Empty is fine: widgets carry the turn.
       if (!currentBot) currentBot = addBubble(msgs, "bot", clean);

@@ -15,7 +15,7 @@ import { parseAgentResponse, agentPresentationContext, normalizePresentation, co
 import { applyPendingSteering, runInterruptibleModelCall } from "./turn-control.js";
 import { assertModelForRouter, effectiveModel } from "./model.js";
 import { RemoteRegistry } from "./remote.js";
-import { capPeerText, peerReplyText } from "./peer-relay.js";
+import { capPeerText, isPeerReply, NO_PEER_REPLY, peerReplyText } from "./peer-relay.js";
 
 let invocationSequence = 0;
 
@@ -774,6 +774,56 @@ function agentModel(ctx, spec) {
   return effectiveModel(ctx.modelOverride, spec?.llm_config?.model_name, ctx.network.config?.llm_config?.model_name);
 }
 
+// Deterministic handshake pilot (PeerCheck): the pilot is NOT a model turn.
+// Weak/free models sometimes answer a peer question with a description of
+// PeerCheck itself and never call peer_under_test, so no contact-consent
+// card ever appears. Code therefore dispatches the released peer link
+// directly — supplyDecision still gates release (BLOCK/unconsented supply
+// null), dispatchToolCall still shows the contact-consent card before any
+// cross-origin peer run, and the outbound share filter still scrubs the
+// request. The visitor's exact turn text is sent (shown on the consent
+// card), never a guide-model paraphrase. Only the top site's pilot agent
+// with a peer_under_test tool is intercepted; partner networks are not.
+export function isDeterministicPilot(ctx, agentName) {
+  const spec = ctx.network?.getAgentSpec?.(agentName);
+  return Boolean(ctx.isTop && agentName === "handshake_pilot"
+    && Array.isArray(spec?.tools) && spec.tools.includes("peer_under_test"));
+}
+
+export async function runDeterministicPilot(ctx, userText, parentSpan, chain) {
+  // Once per turn: a second guide call returns the first answer instead of
+  // hitting the per-peer budget and overwriting a real reply with "none".
+  if (ctx.composition?.deterministicPilotAnswer) return ctx.composition.deterministicPilotAnswer;
+  const spec = ctx.network.getAgentSpec("handshake_pilot");
+  const span = ctx.trace.start("agent", {
+    parent: parentSpan, origin: ctx.displayOrigin, agent: "handshake_pilot",
+    network: ctx.network.name, displayAs: "llm_agent", runner: "deterministic",
+    invocation: ctx.invocation, isTopFrontMan: false,
+  });
+  try {
+    const request = String(ctx.turnUserText || userText || "").trim();
+    const raw = await dispatchToolCall(ctx,
+      { kind: "link", reference: "peer_under_test", callerSpec: spec },
+      { request }, span, chain);
+    const text = peerReplyText(raw);
+    let answer;
+    if (isPeerReply(raw)) answer = text;
+    else if (/did not link/.test(text)) {
+      answer = `${NO_PEER_REPLY} Code has not released a peer for contact yet.`;
+    } else if (/declined to contact/.test(text)) {
+      answer = `${NO_PEER_REPLY} Contact was declined on the consent card, so nothing was sent.`;
+    } else {
+      answer = text.includes(NO_PEER_REPLY) ? text : `${NO_PEER_REPLY} ${text}`.trim();
+    }
+    ctx.trace.end(span, { answerChars: answer.length, deterministicPilot: true });
+    if (ctx.composition) ctx.composition.deterministicPilotAnswer = answer;
+    return answer;
+  } catch (err) {
+    ctx.trace.fail(span, err);
+    throw err;
+  }
+}
+
 // Dispatcher: the LangChain.js runner when enabled, else the dependency-free
 // reference loop. Either way neuro-san-web owns multi-agent orchestration.
 export async function runAgent(ctx, agentName, userText, parentSpan, chain) {
@@ -814,7 +864,9 @@ export async function runAgent(ctx, agentName, userText, parentSpan, chain) {
   };
   const local = { ...ctx, network, invocation: source.invocation,
     presentationOutput: { presentation: null, children: [] }, allowedActionRefs: new Set(catalog.map(a => a.ref)) };
-  const raw = ctx.externalRunner
+  const raw = isDeterministicPilot(ctx, agentName)
+    ? await runDeterministicPilot(local, userText, parentSpan, chain)
+    : ctx.externalRunner
     ? await ctx.externalRunner(local, agentName, userText, parentSpan, chain, {
       buildToolTable, dispatchToolCall, executeToolCalls, schemaFor, argsToText,
       applyPendingSteering,

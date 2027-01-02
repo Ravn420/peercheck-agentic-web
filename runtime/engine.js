@@ -649,6 +649,10 @@ export class Engine {
         composition,
       });
       const message = interactionMessage(userText, interaction);
+      // Exact visitor text for the deterministic pilot: the peer gets the
+      // question as typed (shown on the contact-consent card), not a
+      // guide-model paraphrase of it.
+      ctx.turnUserText = userText;
       const result = await runAgent(ctx, this.top.network.findFrontMan(), message, runSpan, ctx_chain(ctx, this.top));
       _turnControl?.close();
       result.turnId = runSpan;
