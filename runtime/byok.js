@@ -80,7 +80,7 @@ export function guessByokProfileName({ router, model } = {}) {
   if (/anthropic|claude/.test(hay)) return "Anthropic";
   if (/openrouter/.test(hay)) return "OpenRouter";
   if (/openai|gpt-/.test(hay)) return "OpenAI";
-  return model || "LLM setup";
+  return "LLM setup"; // never leak the typed model id as the setup name
 }
 
 export function resolveByokRouter(router) {

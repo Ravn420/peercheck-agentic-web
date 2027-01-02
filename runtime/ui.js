@@ -165,7 +165,7 @@ const BASE_CSS = PRESENTATION_CSS + `
   font-family:var(--ns-font,system-ui,sans-serif);color:var(--ns-fg,#1a1a1a);background:var(--ns-bg,#fff);box-sizing:border-box;padding:12px}
 .ns-composed-app{min-width:0;min-height:0;font-family:var(--ns-font,system-ui,sans-serif);color:var(--ns-fg,#1a1a1a)}
 .ns-composed-app [data-ns-slot]{box-sizing:border-box;min-width:0;min-height:0}
-.ns-composed-app [data-ns-slot="chat"]>.ns-chat{width:100%;height:100%;min-height:480px}
+.ns-composed-app [data-ns-slot="chat"]>.ns-chat{width:100%;height:100%;min-height:min(480px,55dvh)}
 .ns-composed-app [data-ns-slot="agents"]>.ns-agents,
 .ns-composed-app [data-ns-slot="agents"]>.ns-dev{box-sizing:border-box;width:100%;height:100%;min-height:0}
 .ns-composed-app [data-ns-slot="activity"][hidden]{display:none!important}
@@ -473,7 +473,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     </div>`;
   const chatHtml = `
     <div class="ns-chat">
-      <div class="ns-msgs" id="ns-msgs">
+      <div class="ns-msgs" id="ns-msgs" role="log" aria-live="polite" aria-label="Chat messages">
         <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "Ask me anything to see the web of agents in action.")}</div>
       </div>
       ${settingsSlot ? "" : settingsHtml}
@@ -1049,6 +1049,8 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       `</div>`);
     msgs.appendChild(el);
     msgs.scrollTop = msgs.scrollHeight;
+    el.scrollIntoView({ block: "nearest" });
+    el.querySelector('[data-d="decline"]')?.focus({ preventScroll: true });
     el.querySelectorAll("button").forEach((b) =>
       b.addEventListener("click", () => {
         const d = b.dataset.d;
@@ -1145,6 +1147,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       `<button class="ns-modal-close" title="Close">×</button>` +
       `<h4>${escapeHtml(meta.icon)} ${escapeHtml(meta.label)}</h4>` +
       `<div class="ns-mrole">${escapeHtml(meta.role)} · ${escapeHtml(meta.address || host)}</div>` +
+      `<h5>Plain summary</h5><div class="ns-mrole">${escapeHtml(meta.role || "Agent")} — ${acts.length ? `${acts.length} action${acts.length === 1 ? "" : "s"} this session. Latest: ${acts[acts.length - 1]}` : "nothing yet this session."}</div>` +
       `<h5>Instructions</h5>` +
       (instructions ? `<pre>${escapeHtml(instructions)}</pre>` : `<div class="ns-mrole">Loaded when first contacted.</div>`) +
       `<h5>What it did this session</h5>` +
@@ -1407,6 +1410,14 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       const freeCount = openRouterCatalog.filter((m) => m.free).length;
       modelPickerHintEl.textContent =
         `${openRouterCatalog.length} models (${freeCount} free, listed first). Picking one fills the Model field; then select Save and start.`;
+      // Typing in the Model field (e.g. "free") gets suggestions too.
+      modelOptionsEl.replaceChildren();
+      for (const m of openRouterCatalog) {
+        const option = document.createElement("option");
+        option.value = m.id;
+        option.label = m.free ? `FREE · ${m.name}` : m.name;
+        modelOptionsEl.appendChild(option);
+      }
       renderModelPickerOptions();
     } catch {
       // Offline or catalog down: manual entry still works, say so plainly.
@@ -1544,7 +1555,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     const normalized = normalizeModelName(modelEl.value);
     if (normalized !== modelEl.value.trim() && normalized) modelEl.value = normalized;
     if (modelEl.value.trim() && byokRouter && isMockRouter(routerEl.value.trim())) routerEl.value = byokRouter;
-    if (!profileNameEl.value.trim()) profileNameEl.value = guessByokProfileName({ router: routerEl.value, model: modelEl.value });
+    // Do not auto-fill setup name from typed model text (leaks into saved setup).
     refreshHint();
   });
   providerLinks.forEach((link) => {

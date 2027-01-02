@@ -55,8 +55,9 @@ export async function checkPeerAction(args = {}, options = {}) {
   // wipe proceed consent and strand the pilot. Return the released result.
   const released = state.binding?.proceedConsent === true && state.lastResult &&
     state.binding.resultId === state.lastResult.id;
-  const sameTarget = !args?.sample && (!args?.url || args.url === state.binding?.peerUrl);
-  if (released && sameTarget) {
+  // Any chat re-check (sample or URL) while released would wipe proceed
+  // consent and strand the pilot: always return the released result.
+  if (released) {
     return {
       ...summariseResult(state.lastResult),
       proceedConsent: true,

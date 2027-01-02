@@ -36,7 +36,7 @@ const SAMPLE_OUTCOMES = {
   "hostile-peer": "BLOCK · nothing sent",
 };
 
-const consentLog = []; // requests this page made, in plain English
+let consentLog = []; // requests for the CURRENT check only, plain English
 const logConsent = (entry) => consentLog.push(entry);
 
 const $ = (id) => document.getElementById(id);
@@ -91,7 +91,10 @@ const closeModal = (dialog, immediate = false) => {
   }, delay);
 };
 for (const trigger of modalTriggers) {
-  trigger.addEventListener("click", () => openModal($(trigger.dataset.modalTarget)));
+  trigger.addEventListener("click", (event) => {
+    event.preventDefault(); // modal route handled without hash jump/clipping
+    openModal($(trigger.dataset.modalTarget));
+  });
 }
 for (const dialog of modalDialogs) {
   dialog.addEventListener("close", () => {
@@ -368,7 +371,7 @@ function render(result, { focusHeading = false } = {}) {
       }
       if (result.verdict !== "BLOCK" && result.share.length) {
         const shareRow = el("p", "share-instead");
-        shareRow.append(el("span", null, "◐ Reduced answers offered:"));
+        shareRow.append(el("span", null, `◐ Reduced answer${result.share.length === 1 ? "" : "s"} offered:`));
         for (const entry of result.withheld.filter((w) => w.counter)) {
           shareRow.append(el("span", "share-chip", `${fieldLabel(entry.field)} → ${fieldLabel(entry.counter)} only`));
         }
@@ -585,7 +588,7 @@ async function checkSample({ focusHeading = false } = {}) {
   const sampleId = state.pickedSample; // captured: a later pick cannot rebind this run
   const runToken = ++sampleCheckToken;
   // Sequence guard + clear proceed binding/consent/crossing on check start.
-  const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink();
+  const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink(); consentLog = [];
   const isStale = () => runToken !== sampleCheckToken || state.pickedSample !== sampleId || !isCurrentCheck(seq);
   motionStage("checking", false);
   updateTrace(0, "Discovering synthetic peer");
@@ -615,7 +618,7 @@ async function checkSample({ focusHeading = false } = {}) {
 }
 
 async function checkTyped(typed, origin) {
-  const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink();
+  const seq = beginCheck(); disarmCrossing(); clearStoredPeerLink(); consentLog = [];
   motionStage("checking", false);
   updateTrace(0, "Discovering peer origin");
   setBusy(true, `Contacting ${origin} for its agent-manifest.json and network file only\u2026`);
@@ -967,7 +970,7 @@ function openPartnerDialog(result) {
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   pendingPartnerUrl = `${PARTNER_ORIGIN}/#offer=${encoded}`;
   $("partner-text").textContent =
-    `This opens ${PARTNER_ORIGIN} in a new tab. Exactly these 5 synthetic reduced values travel in the ` +
+    `This opens ${PARTNER_ORIGIN} in a new tab. Exactly these ${offer.offers.length} synthetic reduced value${offer.offers.length === 1 ? "" : "s"} travel in the ` +
     `URL fragment (never sent to a server, stripped from history on arrival): ` +
     offer.offers.map((o) => `${o.offered_label}: ${o.value || "(label only)"}`).join("; ") +
     `. Withheld fields are named in the slip but carry no values. The handoff is unauthenticated and ` +
@@ -1057,7 +1060,7 @@ const isLive = () => guidedScreenKey === "live";
 // controls and scrolls to that home section. In-demo anchors (verdict jump
 // links #persona/#offer-slip/#partner-send/#receipt, #assistant) are NOT
 // home routes — following one must never exit the demo mid-run.
-const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse"]);
+const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse", "#network", "#assistant"]);
 const HOME_TITLE = document.title;
 
 function guidedMove(node, panel) {
@@ -1592,7 +1595,9 @@ function guidedGo(step) {
         ? "No personal details were requested. Nothing is released until you Proceed."
         : "Counter-offer ready — not sent. Nothing is released until you Proceed."));
     const proceedBox = $("proceed-box");
-    if (proceedBox) { proceedBox.style.display = ""; guidedMove(proceedBox, panel); }
+    if (proceedBox) { proceedBox.style.display = ""; guidedMove(proceedBox, panel);
+      // Proceed/Decline must not hide below nested scroll on Approve.
+      requestAnimationFrame(() => proceedBox.scrollIntoView({ block: "start" })); }
   }
   if (step === 5) {
     panel.replaceChildren(el("h3", null, "Ask PeerCheck"),
@@ -1732,9 +1737,11 @@ function routeFromHash() {
     if (!state.guided.open || guidedScreenKey !== "live") guidedShow("real-site");
     return;
   }
-  if (!state.guided.open) return;
   if (HOME_ROUTES.has(location.hash)) {
-    guidedClose({ route: location.hash, pushRoute: false });
+    if (state.guided.open) guidedClose({ route: location.hash === "#network" ? "#negotiation-card" : location.hash, pushRoute: false });
+    if (location.hash === "#how") openModal($("how"));
+    if (location.hash === "#network") openModal($("agent-details"));
+    if (location.hash === "#assistant") openModal($("assistant"));
   }
 }
 window.addEventListener("hashchange", routeFromHash);
@@ -1828,4 +1835,6 @@ updateNegotiationCard();
 // result cannot advance the demo past Consent (guidedOnResult requires
 // a step-2-confirmed check), and Continue re-enables when it lands.
 routeFromHash();
-void checkSample();
+// Home hero auto-check only on home: in Demo/Live it would pollute the
+// binding + consent log with synthetic Maya state.
+if (!state.guided.open) void checkSample();

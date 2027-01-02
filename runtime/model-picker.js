@@ -52,6 +52,7 @@ export function filterOpenRouterModels(models, query) {
   const needle = String(query || "").trim().toLowerCase();
   if (!needle) return [...(models || [])];
   return (models || []).filter((m) =>
+    (needle === "free" && m.free) ||
     m.name.toLowerCase().includes(needle) || m.id.toLowerCase().includes(needle));
 }
 

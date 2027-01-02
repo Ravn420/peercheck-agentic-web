@@ -135,8 +135,8 @@ export function resultCounts(result, share = result?.share ?? []) {
 /** Pre-approval counts line: ready/not sent, never sent-tense. */
 export function resultCountsLine(result, share) {
   const c = resultCounts(result, share);
-  return `${c.asked} asked · ${c.reduced} reduced answers ready — not sent · ` +
-    `${c.withheld} withheld · ${c.exact} exact values as asked`;
+  return `${c.asked} asked · ${c.reduced} reduced answer${c.reduced === 1 ? "" : "s"} ready — not sent · ` +
+    `${c.withheld} withheld · ${c.exact} exact value${c.exact === 1 ? "" : "s"} as asked`;
 }
 
 /** Deterministic hash of a share list (order-insensitive), for binding. */
@@ -366,6 +366,12 @@ export function snapshot() {
       awaitingResult: state.guided.awaitingResult === true,
     },
     peerSuppliable: supplyDecision() !== null,
+    released: supplyDecision() !== null,
+    exactShare: lists.share,
+    exactWithheld: lists.withheld,
+    instruction: supplyDecision() !== null
+      ? "Peer is released. Pilot must call peer_under_test once; do not re-check or invent withheld fields."
+      : "No peer released yet.",
     releasedPeerUrl: supplyDecision(),
     resultId: state.binding?.resultId ?? null,
     keyHandling: "No key is needed for the demo. A visitor key, if added in AI model settings, goes only to the visitor's chosen router. PeerCheck has no server and no key-handling code.",

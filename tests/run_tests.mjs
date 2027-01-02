@@ -1595,7 +1595,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     indexHtml.indexOf('class="intro hero"') < indexHtml.indexOf('class="trust-strip"') &&
     indexHtml.indexOf('class="trust-strip"') < indexHtml.indexOf('class="hero-story"') &&
     indexHtml.indexOf('class="hero-story"') < indexHtml.indexOf('id="rehearse"') &&
-    indexHtml.includes("60-second tour") && !indexHtml.includes("45-second") &&
+    indexHtml.includes("Guided tour") && !indexHtml.includes("45-second") &&
     guiStyles.includes(".hero-story"));
   ok("gui: single guided Back to home, non-obscuring flex shell",
     (appJs.match(/guided-back/g) || []).length >= 1 &&
@@ -1610,7 +1610,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
   ok("gui: guided result cannot jump past consent",
     appJs.includes("!state.guided.awaitingResult || state.guided.pendingCheck?.redirectFrom"));
   ok("gui: cold load auto-runs labelled synthetic sample only (0 external)",
-    /Land mid-rehearsal: auto-run[\s\S]{0,800}routeFromHash\(\);\s*void checkSample\(\);/.test(appJs) &&
+    /routeFromHash\(\);[\s\S]{0,400}if \(!state\.guided\.open\) void checkSample\(\);/.test(appJs) &&
     appJs.includes("0 external requests") &&
     appJs.includes('"Not checked yet"') &&
     !appJs.includes("Honest cold load"));
@@ -1673,11 +1673,11 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes('const DEMO_HASH = "#demo"') &&
     appJs.includes("function routeFromHash()") &&
     appJs.includes('window.addEventListener("hashchange", routeFromHash)') &&
-    appJs.includes('const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse"])') &&
+    appJs.includes('const HOME_ROUTES = new Set(["", "#", "#top", "#how", "#verdict", "#rehearse", "#network", "#assistant"])') &&
     appJs.includes('guidedShow("sample")') && appJs.includes('guidedShow("real-site")') &&
-    appJs.includes("guidedClose({ route: location.hash, pushRoute: false })"));
+    appJs.includes("guidedClose({ route:"));
   ok("demo screen: deep link #demo loads onto demo (router runs on load)",
-    /routeFromHash\(\);\r?\nvoid checkSample\(\);/.test(appJs));
+    /routeFromHash\(\);[\s\S]{0,400}void checkSample\(\);/.test(appJs));
   ok("demo screen: guidedOpen pushes #demo so browser Back/Forward work",
     appJs.includes("if (location.hash !== hash) location.hash = hash") &&
     appJs.includes("guidedReturnFocus = document.activeElement"));
@@ -1825,6 +1825,26 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     && appJs3.includes("crossingCapture?.peerReply === true")
     && appJs3.includes('.ns-peer-reply[data-peer-reply-kind="reply"]')
     && !appJs3.includes('freshCrossingNode(".ns-peer-reply")'));
+}
+
+// --- Jay full sweep 2027-01-02 -------------------------------------------
+{
+  const app4 = readText("app.js"), net4 = readText("peercheck.network.json"),
+    sa4 = readText("site-actions.js"), st4 = readText("state.js"),
+    ui4 = readText("runtime/ui.js"), css4 = readText("styles.css"),
+    mp4 = readText("runtime/model-picker.js"), byok4 = readText("runtime/byok.js");
+  ok("sweep P0: pilot has state tool + released rule, check_peer never wipes release",
+    net4.includes('"website_get_peercheck_state",\n        "peer_under_test"') || net4.includes("RELEASED-PEER RULE")
+    && sa4.includes("always return the released result") && st4.includes("exactWithheld"));
+  ok("sweep P1: consent log per-check, home auto-check not in guided, hash routes",
+    app4.includes("consentLog = []") && app4.includes("if (!state.guided.open) void checkSample()")
+    && app4.includes('"#network"') && app4.includes('openModal($("how"))'));
+  ok("sweep P1: model free suggestions, no setup-name leak, aria-live messages",
+    mp4.includes('needle === "free"') && byok4.includes("never leak the typed model id")
+    && ui4.includes('role="log" aria-live="polite"'));
+  ok("sweep P2: tour rename, inspector plain summary, sticky proceed",
+    readText("index.html").includes("Guided tour") && ui4.includes("Plain summary")
+    && css4.includes(".guided-step-panel .proceed-bar{position:sticky"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
