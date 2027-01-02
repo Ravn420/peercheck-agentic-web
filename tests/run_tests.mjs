@@ -928,10 +928,10 @@ ok("integration: lane hooks reconciled in index",
   indexHtml.includes('data-neg-count="asked"') && indexHtml.includes("data-neg-withheld") &&
   indexHtml.includes("data-neg-status") && indexHtml.includes("data-neg-flow"));
 ok("integration: motion approved only after proceed + fresh contact consent",
-  appJs.includes("crossingCapture") && appJs.includes("freshCrossingNode") &&
-  appJs.includes("peercheck:packet-crossing") && appJs.includes("crossingAllowed") &&
+  readText("crossing.js").includes("crossingCapture") && appJs.includes("freshCrossingNode") &&
+  readText("crossing.js").includes("peercheck:packet-crossing") && readText("crossing.js").includes("crossingAllowed") &&
   appJs.includes("armCrossing()") &&
-  appJs.includes("baseline: new Set(document.querySelectorAll") &&
+  readText("crossing.js").includes("baseline: new Set(document.querySelectorAll") &&
   appJs.includes('motionStage("approve", false)') &&
   appJs.includes('motionStage(replied ? "done" : "ask", true)') &&
   !appJs.includes("contactConsentApproved") &&
@@ -1490,8 +1490,8 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     appJs.includes("verifyProceedBinding(result, share)") &&
     appJs.includes("beginCheck()") && appJs.includes("isCurrentCheck(seq)"));
   ok("audit B: app crossing baselines stale nodes + code event",
-    appJs.includes("baseline: new Set(document.querySelectorAll") &&
-    appJs.includes("peercheck:packet-crossing") && appJs.includes("freshCrossingNode"));
+    readText("crossing.js").includes("baseline: new Set(document.querySelectorAll") &&
+    readText("crossing.js").includes("peercheck:packet-crossing") && appJs.includes("freshCrossingNode"));
   ok("audit B: app no pre-approval sent-tense counts copy",
     !appJs.includes("exact sent") && !appJs.includes("as asked sent") &&
     !appJs.includes("answers sent"));
@@ -1824,7 +1824,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     && runner3.includes("no peer reply was received for that ask"));
   ok("Done honesty: only real reply kind from crossing trace counts",
     ui3.includes("bubble.dataset.peerReplyKind = block.kind")
-    && appJs3.includes("crossingCapture?.peerReply === true")
+    && appJs3.includes("capture?.peerReply === true")
     && appJs3.includes('.ns-peer-reply[data-peer-reply-kind="reply"]')
     && !appJs3.includes('freshCrossingNode(".ns-peer-reply")'));
 }
@@ -2111,7 +2111,7 @@ ok("verdict jump links Accept less/Offer slip/Partner/Receipt",
     doneReplyLine({ events: seen8.peerEvents.map((e) => ({ ...e, resultId: "r8" })), resultId: "r8" })
       === "Peer reply received — see the Ask step chat."
     && readText("runtime/ui.js").includes('currentBot.dataset.peerReplyKind = "reply"')
-    && app8.includes("crossingCapture.peerEvents.push")
+    && readText("crossing.js").includes("capture.peerEvents.push")
     && app8.includes("events: peerEvents, resultId: result?.id"));
 }
 

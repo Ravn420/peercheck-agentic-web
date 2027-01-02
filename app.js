@@ -17,10 +17,14 @@ import {
   GUIDED_STEPS, guidedStepAllowed, setGuided,
   resultCounts, resultCountsLine, beginCheck, isCurrentCheck,
   captureProceedBinding, clearProceedBinding, verifyProceedBinding,
-  crossingAllowed, doneReplyLine, verdictLabel,
+  doneReplyLine, verdictLabel,
   isTerminalResult, nothingRequested,
 } from "./state.js";
 import { setStage as motionSetStage, enterVerdict, stampReceipt, renderReceiptStrip } from "./design-motion.js";
+import {
+  armCrossing, disarmCrossing, freshCrossingNode, motionApproved,
+  crossingCapture, startCrossingObserver,
+} from "./crossing.js";
 
 const PARTNER_ORIGIN = "https://peercheck-rental-partner.pages.dev";
 
@@ -141,49 +145,6 @@ const scrollTo = (node, block = "start") => {
   node?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block });
 };
 const labelList = (fields) => fields.map(fieldLabel).join(", ");
-// Design motion (lane 3): approved=true ONLY after Proceed + a FRESH runtime
-// contact-consent event (or real peer reply) bound to the current result id
-// + checked origin. Nodes already in the DOM when Proceed was allowed are
-// baselined, so a stale .ns-consent-done/.ns-peer-reply from a prior turn
-// can never cross the packet. Pre-approval packet stops at PeerCheck by
-// construction in design-motion.js.
-let crossingCapture = null; // {resultId, origin, baseline:Set<Node>, crossed:bool}
-const freshCrossingNode = (selector, textIncludes) => {
-  if (!crossingCapture) return null;
-  return [...document.querySelectorAll(selector)].find((n) =>
-    !crossingCapture.baseline.has(n) && (!textIncludes || n.textContent.includes(textIncludes))) || null;
-};
-const motionApproved = () => !!crossingCapture?.crossed && crossingAllowed({
-  capture: crossingCapture, binding: state.binding, result: state.lastResult, freshEvent: true,
-});
-let crossingTraceHooked = false;
-/** Record actual peer/partner reply trace entries for the armed result.
- *  Entries are stamped with the armed resultId at capture time, so Done
- *  counts exactly this run's replies (chained partner included) even if
- *  the chat bubble is deduped, removed or reattached before Done. */
-function hookCrossingTrace() {
-  if (crossingTraceHooked || !state.engine?.trace?.addEventListener) return;
-  crossingTraceHooked = true;
-  state.engine.trace.addEventListener("event", (e) => {
-    const d = e.detail;
-    if (!crossingCapture || !d) return;
-    if (d.kind !== "peer_reply" && d.kind !== "partner_reply") return;
-    if (crossingCapture.resultId !== state.binding?.resultId) return;
-    crossingCapture.peerEvents.push({ ...d, resultId: crossingCapture.resultId });
-  });
-}
-/** Baseline existing consent/reply nodes and bind crossing to this result. */
-function armCrossing() {
-  hookCrossingTrace();
-  crossingCapture = {
-    resultId: state.binding?.resultId ?? null,
-    origin: state.binding?.origin || state.lastResult?.origin || null,
-    baseline: new Set(document.querySelectorAll(".ns-consent-done, .ns-peer-reply, .ns-turn-error")),
-    crossed: false,
-    peerEvents: [],
-  };
-}
-const disarmCrossing = () => { crossingCapture = null; };
 function motionStage(stage, approved = motionApproved()) {
   try { motionSetStage(stage, { approved }); } catch { /* motion never blocks flow */ }
   document.querySelectorAll("[data-neg-flow]").forEach((n) => { n.dataset.stage = stage; });
@@ -1634,15 +1595,16 @@ function guidedGo(step) {
     // The "No peer reply was received." bubble, model self-description and
     // stale nodes/entries from another result never count. A captured reply
     // still counts if its chat node was later removed or reattached.
-    const capturedReply = crossingCapture?.peerReply === true
-      && crossingCapture.resultId === result?.id;
-    const peerReplyNode = crossingCapture?.resultId === result?.id
+    const capture = crossingCapture();
+    const capturedReply = capture?.peerReply === true
+      && capture.resultId === result?.id;
+    const peerReplyNode = capture?.resultId === result?.id
       ? freshCrossingNode('.ns-peer-reply[data-peer-reply-kind="reply"]') : null;
-    const peerEvents = crossingCapture?.resultId === result?.id
-      ? (crossingCapture.peerEvents || []) : [];
+    const peerEvents = capture?.resultId === result?.id
+      ? (capture.peerEvents || []) : [];
     // A fresh error from this ask is disclosed on Done even when a reply
     // also landed (partial run) — never a clean "received" over an error.
-    const askError = crossingCapture?.resultId === result?.id
+    const askError = capture?.resultId === result?.id
       ? freshCrossingNode(".ns-turn-error") : null;
     panel.replaceChildren(el("h3", null, "Done"));
     const summary = el("div", "guided-done-summary");
@@ -1839,26 +1801,8 @@ $("nav-ai-settings")?.addEventListener("click", () => {
   else assistant?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
   setTimeout(() => document.querySelector("#agent-app .ns-settings-body select, #agent-app .ns-settings-body input")?.focus(), 350);
 });
-// Contact consent approval / real peer reply are the only crossing gates,
-// and only as FRESH nodes bound to the proceed result id + checked origin.
-// Stale nodes from a prior turn were baselined in armCrossing().
-new MutationObserver(() => {
-  if (!crossingCapture) return;
-  const allowed = freshCrossingNode(".ns-consent-done", "Allowed");
-  const replied = freshCrossingNode('.ns-peer-reply[data-peer-reply-kind="reply"]');
-  if (!allowed && !replied) return;
-  if (!crossingAllowed({ capture: crossingCapture, binding: state.binding, result: state.lastResult, freshEvent: true })) return;
-  const kind = replied ? "peer-reply" : "contact-consent";
-  if (!crossingCapture.crossed || replied) {
-    document.dispatchEvent(new CustomEvent("peercheck:packet-crossing", {
-      detail: { resultId: crossingCapture.resultId, origin: crossingCapture.origin, kind },
-    }));
-  }
-  crossingCapture.crossed = true;
-  if (replied) crossingCapture.peerReply = true;
-  motionStage(replied ? "done" : "ask", true);
-}).observe($("agent-app"), { childList: true, subtree: true,
-  attributes: true, attributeFilter: ["class", "data-peer-reply-kind"] });
+// Crossing gates live in crossing.js; motion is the only app hook.
+startCrossingObserver($("agent-app"), (replied) => motionStage(replied ? "done" : "ask", true));
 // Land mid-rehearsal: auto-run the picked LABELLED SYNTHETIC sample
 // (same-origin bundled files, 0 external requests, no consent needed,
 // nothing sent) so the hero card shows that real checked counter-offer
